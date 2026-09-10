@@ -1,38 +1,39 @@
 -- with Ada.Text_IO; -- use Ada.Text_IO;
 
 package body Hex is
+   pragma SPARK_Mode (On);
 
    use System;
 
    Nibble_Hex_UC : constant String := "0123456789ABCDEF";
    Nibble_Hex    : constant String := "0123456789abcdef";
 
-   function Value (Hex : Character) return Interfaces.Unsigned_8 is
+   function Value (Arg : Character) return Interfaces.Unsigned_8 is
    begin
-      if Hex in '0' .. '9' then
+      if Arg in '0' .. '9' then
          return
-           Interfaces.Unsigned_8 (Character'Pos (Hex) - Character'Pos ('0'));
+           Interfaces.Unsigned_8 (Character'Pos (Arg) - Character'Pos ('0'));
       end if;
-      if Hex in 'a' .. 'f' then
+      if Arg in 'a' .. 'f' then
          return
            Interfaces.Unsigned_8
-             (10 + Character'Pos (Hex) - Character'Pos ('a'));
+             (10 + Character'Pos (Arg) - Character'Pos ('a'));
       end if;
-      if Hex in 'A' .. 'F' then
+      if Arg in 'A' .. 'F' then
          return
            Interfaces.Unsigned_8
-             (10 + Character'Pos (Hex) - Character'Pos ('A'));
+             (10 + Character'Pos (Arg) - Character'Pos ('A'));
       end if;
       raise format_error with "InvalidHex";
    end Value;
 
    -- codemd: begin segment=StrBin caption=String to binary
-   function Value (Hex : Hexstring) return Interfaces.Unsigned_8 is
+   function Value (Arg : String) return Interfaces.Unsigned_8 is
       use Interfaces;
       Vhigh, Vlow : Interfaces.Unsigned_8;
    begin
-      Vhigh := Value (Hex (1));
-      Vlow := Value (Hex (2));
+      Vhigh := Value (Arg (Arg'First));
+      Vlow := Value (Arg (Arg'First + 1));
       return Vhigh * 16 + Vlow;
    end Value;
    -- codemd: end
@@ -73,14 +74,19 @@ package body Hex is
    end Value;
 
    -- codemd: begin segment=StrBlock caption=String to a memory block
-   function Value (Hex : String) return System.Storage_Elements.Storage_Array
+   function Value (Arg : String) return System.Storage_Elements.Storage_Array
    is
       use System.Storage_Elements;
-      result : System.Storage_Elements.Storage_Array (1 .. Hex'Length / 2);
+      use Interfaces;
+      result : System.Storage_Elements.Storage_Array (1 .. Arg'Length / 2);
+      h, l   : Unsigned_8;
+      base   : Integer;
    begin
       for rptr in result'Range loop
-         result (rptr) :=
-           Value (Hex (2 * Integer (rptr) - 1 .. 2 * Integer (rptr)));
+         base := Arg'First + 2 * (Integer (rptr) - 1);
+         h := Value (Arg (base));
+         l := Value (Arg (base + 1));
+         result (rptr) := Storage_Element (h * 16 + l);
       end loop;
       --Put_Line (Hex);
       return result;
@@ -88,16 +94,15 @@ package body Hex is
    -- codemd: end
 
    -- codemd: begin segment=BinHex caption=Binary to hex string
-   function Image (bin : Interfaces.Unsigned_8) return Hexstring is
+   function Image (bin : Interfaces.Unsigned_8) return String is
       use Interfaces;
       img     : Hexstring;
       Lnibble : constant Interfaces.Unsigned_8 := bin and 16#0f#;
       Hnibble : constant Interfaces.Unsigned_8 :=
         Interfaces.Shift_Right (bin and 16#f0#, 4);
    begin
-      img (1) := Nibble_Hex (Integer (Hnibble) + 1);
-      img (2) := Nibble_Hex (Integer (Lnibble) + 1);
-      return img;
+      return (1 => Nibble_Hex (Integer (Hnibble) + 1),
+              2 => Nibble_Hex (Integer (Lnibble) + 1));
    end Image;
    -- codemd: end
 
@@ -115,25 +120,24 @@ package body Hex is
       use Interfaces;
       img : String (1 .. 8);
    begin
-      img (1 .. 2) :=
-        Image
-          (Interfaces.Unsigned_8 (Shift_Right (bin and 16#ff00_0000#, 24)));
-      img (3 .. 4) :=
-        Image
-          (Interfaces.Unsigned_8 (Shift_Right (bin and 16#00ff_0000#, 16)));
-      img (5 .. 6) :=
-        Image (Interfaces.Unsigned_8 (Shift_Right (bin and 16#0000_ff00#, 8)));
-      img (7 .. 8) := Image (Interfaces.Unsigned_8 (bin and 16#0000_00ff#));
-      return img;
+      return
+        Image (Interfaces.Unsigned_8 (Shift_Right (bin and 16#ff00_0000#, 24)))
+        & Image (Interfaces.Unsigned_8 (Shift_Right (bin and 16#00ff_0000#, 16)))
+        & Image (Interfaces.Unsigned_8 (Shift_Right (bin and 16#0000_ff00#, 8)))
+        & Image (Interfaces.Unsigned_8 (bin and 16#0000_00ff#));
    end Image;
 
    -- codemd: begin segment=BlockHex caption=Block of memory to hex
-   function Image (binptr : System.Address; Length : Integer) return String is
+   --  Reading raw bytes through an address overlay is outside SPARK: the
+   --  overlaid object has no initialisation the tool can account for.
+   function Image (binptr : System.Address; Length : Integer) return String
+     with SPARK_Mode => Off
+   is
       -- use Interfaces;
       img    : String (1 .. 2 * Length);
       bytes  : array (1 .. Length) of Interfaces.Unsigned_8;
       for bytes'Address use binptr;
-      hexstr : Hexstring;
+      hexstr : String (1 .. 2);
    begin
       for binptr in 1 .. Length loop
          hexstr := Image (bytes (binptr));
