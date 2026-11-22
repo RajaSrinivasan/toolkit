@@ -86,8 +86,9 @@ package body impl is
       Put (inputfilename);
       Put ("**");
       New_Line;
-      Put_Line ("``` {style=""background-color: beige; color:steel-blue""}");
-
+      --Put_Line ("``` {style=""background-color: beige; color:steel-blue""}");
+      Put_Line ("```");
+  
    end Emit_Prolog;
 
    procedure Emit_Segment_Prolog
