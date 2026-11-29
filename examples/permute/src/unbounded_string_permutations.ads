@@ -12,4 +12,5 @@ package Unbounded_String_Permutations is new Permutations
    Length          => Unbounded_String_Ops.Length,
    First           => Unbounded_String_Ops.First,
    Element         => Unbounded_String_Ops.Element,
+   Create          => Unbounded_String_Ops.Create,
    Replace_Element => Unbounded_String_Ops.Replace_Element);

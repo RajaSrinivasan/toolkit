@@ -15,4 +15,12 @@ package body Unbounded_String_Ops is
       Ada.Strings.Unbounded.Replace_Element (Seq, Index, Item);
    end Replace_Element;
 
+   function Create (Count : Natural) return Unbounded_String is
+   begin
+      if Count = 0 then
+         return Null_Unbounded_String;
+      end if;
+      return To_Unbounded_String (String'(1 .. Count => Character'First));
+   end Create;
+
 end Unbounded_String_Ops;

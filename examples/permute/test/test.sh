@@ -96,8 +96,22 @@ fi
 out=$("$BIN" cba) || { bad "lex cba exit"; out=""; }
 check_count_first_last "lex cba (sorts first)" "$out" 6 "abc" "cba" "lex"
 
-out=$("$BIN" aab) || { bad "lex aab exit"; out=""; }
-check_count_first_last "lex aab" "$out" 3 "aab" "baa" "lex"
+# uniqueness precondition: repeated characters are refused
+expect_rejected() {
+   local name="$1"; shift
+   local err st
+   set +e
+   err=$("$BIN" "$@" 2>&1)
+   st=$?
+   set -e
+   if [[ $st -ne 0 ]] && printf "%s\n" "$err" | grep -qi "refused"; then
+      ok "$name"
+   else
+      bad "$name" "status=$st err=$err"
+   fi
+}
+
+expect_rejected "lex aab rejected" aab
 
 out=$("$BIN" a) || { bad "lex a exit"; out=""; }
 check_count_first_last "lex a" "$out" 1 "a" "a" "lex"
@@ -115,8 +129,7 @@ else
    bad "lex empty has BOTH tag" "$out"
 fi
 
-out=$("$BIN" aaa) || { bad "lex aaa exit"; out=""; }
-check_count_first_last "lex aaa" "$out" 1 "aaa" "aaa" "lex"
+expect_rejected "lex aaa rejected" aaa
 
 # no args
 set +e
@@ -162,14 +175,7 @@ else
    bad "heap abc starts at input" "$out"
 fi
 
-out=$("$BIN" -a heap aab) || { bad "heap aab exit"; out=""; }
-c=$(count_of "$out")
-f=$(first_perm "$out")
-if [[ "$c" == "6" && "$f" == "aab" && "$(algo_of "$out")" == "heap" ]]; then
-   ok "heap aab count 6 (duplicates included)"
-else
-   bad "heap aab count 6 (duplicates included)" "$out"
-fi
+expect_rejected "heap aab rejected" -a heap aab
 
 out=$("$BIN" -a heap a) || { bad "heap a exit"; out=""; }
 check_count_first_last "heap a" "$out" 1 "a" "a" "heap"
@@ -184,14 +190,7 @@ else
    bad "sjt abc starts at input" "$out"
 fi
 
-out=$("$BIN" -a sjt aab) || { bad "sjt aab exit"; out=""; }
-c=$(count_of "$out")
-f=$(first_perm "$out")
-if [[ "$c" == "6" && "$f" == "aab" && "$(algo_of "$out")" == "sjt" ]]; then
-   ok "sjt aab count 6 (duplicates included)"
-else
-   bad "sjt aab count 6 (duplicates included)" "$out"
-fi
+expect_rejected "sjt aab rejected" -a sjt aab
 
 out=$("$BIN" -a sjt a) || { bad "sjt a exit"; out=""; }
 check_count_first_last "sjt a" "$out" 1 "a" "a" "sjt"
@@ -312,17 +311,9 @@ for tname in ustring vector; do
       bad "sjt $tname abc" "$out"
    fi
 
-   out=$("$BIN" -t "$tname" aab) || { bad "lex $tname aab exit"; out=""; }
-   check_count_first_last "lex $tname aab" "$out" 3 "aab" "baa" "lex"
-
-   out=$("$BIN" -t "$tname" -a heap aab) || { bad "heap $tname aab exit"; out=""; }
-   c=$(count_of "$out")
-   f=$(first_perm "$out")
-   if [[ "$c" == "6" && "$f" == "aab" ]]; then
-      ok "heap $tname aab count 6"
-   else
-      bad "heap $tname aab count 6" "$out"
-   fi
+   expect_rejected "lex $tname aab rejected" -t "$tname" aab
+   expect_rejected "heap $tname aab rejected" -t "$tname" -a heap aab
+   expect_rejected "sjt $tname aab rejected" -t "$tname" -a sjt aab
 
    out=$("$BIN" -t "$tname" a) || { bad "lex $tname a exit"; out=""; }
    check_count_first_last "lex $tname a" "$out" 1 "a" "a" "lex"
@@ -353,6 +344,137 @@ for tname in ustring vector; do
       bad "compare $tname abc" "status=$st $cmp_err"
    fi
 done
+
+# --- k-permutations and all-lengths mode ---
+
+all_total() {
+   printf "%s\n" "$1" | awk '/all lengths/{print $1; exit}'
+}
+
+# P(4,1..4) = 4, 12, 24, 24; sum = 64
+out=$("$BIN" -k 1 abcd) || { bad "lex k=1 abcd exit"; out=""; }
+check_count_first_last "lex k=1 abcd" "$out" 4 "a" "d" "lex"
+if printf "%s\n" "$out" | grep -q 'k=1'; then
+   ok "lex k=1 totals include k="
+else
+   bad "lex k=1 totals include k=" "$out"
+fi
+
+out=$("$BIN" -k 2 abcd) || { bad "lex k=2 abcd exit"; out=""; }
+c=$(count_of "$out")
+if [[ "$c" == "12" && "$(first_perm "$out")" == "ab" && "$(last_perm "$out")" == "dc" ]]; then
+   ok "lex k=2 abcd P=12"
+else
+   bad "lex k=2 abcd P=12" "$out"
+fi
+
+out=$("$BIN" -k 3 abcd) || { bad "lex k=3 abcd exit"; out=""; }
+if [[ "$(count_of "$out")" == "24" ]]; then
+   ok "lex k=3 abcd P=24"
+else
+   bad "lex k=3 abcd P=24" "$out"
+fi
+
+out=$("$BIN" -k 4 abcd) || { bad "lex k=n abcd exit"; out=""; }
+check_count_first_last "lex k=n abcd" "$out" 24 "abcd" "dcba" "lex"
+
+# default k=n matches explicit -k 4
+def=$("$BIN" abcd)
+if [[ "$(sorted_perms "$def")" == "$(sorted_perms "$out")" ]]; then
+   ok "lex default k=n equals -k 4 for abcd"
+else
+   bad "lex default k=n equals -k 4 for abcd"
+fi
+
+out=$("$BIN" -A abcd) || { bad "lex -A abcd exit"; out=""; }
+if [[ "$(all_total "$out")" == "64" ]]; then
+   ok "lex -A abcd total 64"
+else
+   bad "lex -A abcd total 64" "$out"
+fi
+# FIRST/LAST per k: four FIRST tags and four LAST (or BOTH) tags
+nf=$(printf "%s\n" "$out" | grep -c FIRST || true)
+nl=$(printf "%s\n" "$out" | grep -c LAST || true)
+nb=$(printf "%s\n" "$out" | grep -c BOTH || true)
+# k=1..4 each have FIRST and LAST (k=1 of 4 distinct chars is not BOTH)
+if [[ "$nf" == "4" && "$nl" == "4" ]]; then
+   ok "lex -A abcd FIRST/LAST tagged per k"
+else
+   bad "lex -A abcd FIRST/LAST tagged per k" "FIRST=$nf LAST=$nl BOTH=$nb
+$out"
+fi
+
+# lex k=2 abc order
+out=$("$BIN" -k 2 abc) || { bad "lex k=2 abc exit"; out=""; }
+expect_k2=$'ab\nac\nba\nbc\nca\ncb'
+got_k2=$(perm_lines "$out" | sed 's/^...............//')
+if [[ "$got_k2" == "$expect_k2" ]]; then
+   ok "lex k=2 abc order"
+else
+   bad "lex k=2 abc order" "got:
+$got_k2"
+fi
+
+# -A abc total 15 = 3+6+6
+out=$("$BIN" -A abc) || { bad "lex -A abc exit"; out=""; }
+if [[ "$(all_total "$out")" == "15" ]]; then
+   ok "lex -A abc total 15"
+else
+   bad "lex -A abc total 15" "$out"
+fi
+
+# invalid k
+expect_rejected "k=0 rejected" -k 0 abc
+expect_rejected "k>n rejected" -k 4 abc
+
+# per algorithm and type: P(4,k) and -A total 64
+for tname in string ustring vector; do
+   typflag=()
+   if [[ "$tname" != "string" ]]; then
+      typflag=(-t "$tname")
+   fi
+   for algo in lex heap sjt; do
+      aflag=()
+      if [[ "$algo" != "lex" ]]; then
+         aflag=(-a "$algo")
+      fi
+      for k in 1 2 3 4; do
+         case $k in
+            1) exp=4 ;;
+            2) exp=12 ;;
+            3) exp=24 ;;
+            4) exp=24 ;;
+         esac
+         out=$("$BIN" "${typflag[@]}" "${aflag[@]}" -k "$k" abcd) || {
+            bad "$algo $tname k=$k abcd exit"; out=""; }
+         if [[ "$(count_of "$out")" == "$exp" ]]; then
+            ok "$algo $tname k=$k abcd P=$exp"
+         else
+            bad "$algo $tname k=$k abcd P=$exp" "$out"
+         fi
+      done
+      out=$("$BIN" "${typflag[@]}" "${aflag[@]}" -A abcd) || {
+         bad "$algo $tname -A abcd exit"; out=""; }
+      if [[ "$(all_total "$out")" == "64" ]]; then
+         ok "$algo $tname -A abcd total 64"
+      else
+         bad "$algo $tname -A abcd total 64" "$out"
+      fi
+   done
+done
+
+# compare -A prints per-k counts and total 15 for abc
+set +e
+cmp_err=$({ "$BIN" -c -A abc 2>&1; })
+st=$?
+set -e
+if [[ $st -eq 0 ]] && printf "%s\n" "$cmp_err" | grep -q 'total' \
+   && printf "%s\n" "$cmp_err" | awk '/total/{print $2}' | grep -q 15 \
+   && printf "%s\n" "$cmp_err" | awk '/^lex/{print $2}' | grep -q 15; then
+   ok "compare -A abc counts"
+else
+   bad "compare -A abc counts" "status=$st $cmp_err"
+fi
 
 echo
 if [[ $fail -eq 0 ]]; then

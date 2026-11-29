@@ -12,4 +12,6 @@ package String_Ops is
    procedure Replace_Element
      (Seq : in out String; Index : Positive; Item : Character);
 
+   function Create (Count : Natural) return String;
+
 end String_Ops;

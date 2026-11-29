@@ -11,4 +11,5 @@ package Character_Vector_Permutations is new Permutations
    Length          => Character_Vector_Ops.Length,
    First           => Character_Vector_Ops.First,
    Element         => Character_Vector_Ops.Element,
+   Create          => Character_Vector_Ops.Create,
    Replace_Element => Character_Vector_Ops.Replace_Element);

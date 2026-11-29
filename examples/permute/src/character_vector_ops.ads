@@ -21,4 +21,6 @@ package Character_Vector_Ops is
       Index : Positive;
       Item  : Character);
 
+   function Create (Count : Natural) return Character_Vectors.Vector;
+
 end Character_Vector_Ops;

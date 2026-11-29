@@ -19,4 +19,6 @@ package Unbounded_String_Ops is
       Index : Positive;
       Item  : Character);
 
+   function Create (Count : Natural) return Unbounded_String;
+
 end Unbounded_String_Ops;

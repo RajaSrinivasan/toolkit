@@ -9,4 +9,5 @@ package String_Permutations is new Permutations
    Length          => String_Ops.Length,
    First           => String_Ops.First,
    Element         => String_Ops.Element,
+   Create          => String_Ops.Create,
    Replace_Element => String_Ops.Replace_Element);
