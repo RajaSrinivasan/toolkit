@@ -7,19 +7,20 @@ package body Permutations is
       return Swaps;
    end Swap_Count;
 
-   function At_Off (First : Index_Type; Off : Natural) return Index_Type is
+   function At_Off (Lo : Index_Type; Off : Natural) return Index_Type is
    begin
-      return Index_Type'Val (Index_Type'Pos (First) + Off);
+      return Index_Type'Val (Index_Type'Pos (Lo) + Off);
    end At_Off;
 
    procedure Swap (Seq : in out Sequence; I, J : Index_Type) is
-      T : constant Element_Type := Seq (I);
+      T : Element_Type;
    begin
       if I = J then
          return;
       end if;
-      Seq (I) := Seq (J);
-      Seq (J) := T;
+      T := Element (Seq, I);
+      Replace_Element (Seq, I, Element (Seq, J));
+      Replace_Element (Seq, J, T);
       Swaps := Swaps + 1;
    end Swap;
 
@@ -35,14 +36,17 @@ package body Permutations is
    end Reverse_Range;
 
    procedure Sort (Seq : in out Sequence) is
-      K : Index_Type;
+      N : constant Natural := Length (Seq);
+      F, K : Index_Type;
    begin
-      if Seq'Length <= 1 then
+      if N <= 1 then
          return;
       end if;
-      for Idx in Index_Type'Succ (Seq'First) .. Seq'Last loop
-         K := Idx;
-         while K /= Seq'First and then Seq (K) < Seq (Index_Type'Pred (K))
+      F := First (Seq);
+      for Off in 1 .. N - 1 loop
+         K := At_Off (F, Off);
+         while K /= F
+           and then Element (Seq, K) < Element (Seq, Index_Type'Pred (K))
          loop
             Swap (Seq, Index_Type'Pred (K), K);
             K := Index_Type'Pred (K);
@@ -63,32 +67,33 @@ package body Permutations is
    end Factorial;
 
    function Next_Permutation (Seq : in out Sequence) return Boolean is
-      First : constant Index_Type := Seq'First;
-      Last  : constant Index_Type := Seq'Last;
-      I, J  : Index_Type;
+      N     : constant Natural := Length (Seq);
+      Lo, Hi, I, J : Index_Type;
    begin
-      if Seq'Length <= 1 then
+      if N <= 1 then
          return False;
       end if;
 
-      I := Index_Type'Pred (Last);
+      Lo := First (Seq);
+      Hi := At_Off (Lo, N - 1);
+      I  := Index_Type'Pred (Hi);
       loop
-         if Seq (I) < Seq (Index_Type'Succ (I)) then
+         if Element (Seq, I) < Element (Seq, Index_Type'Succ (I)) then
             exit;
          end if;
-         if I = First then
+         if I = Lo then
             return False;
          end if;
          I := Index_Type'Pred (I);
       end loop;
 
-      J := Last;
-      while not (Seq (I) < Seq (J)) loop
+      J := Hi;
+      while not (Element (Seq, I) < Element (Seq, J)) loop
          J := Index_Type'Pred (J);
       end loop;
 
       Swap (Seq, I, J);
-      Reverse_Range (Seq, Index_Type'Succ (I), Last);
+      Reverse_Range (Seq, Index_Type'Succ (I), Hi);
       return True;
    end Next_Permutation;
 
@@ -100,7 +105,7 @@ package body Permutations is
       Next     : Sequence := Seq;
    begin
       Swaps := 0;
-      if Seq'Length <= 1 then
+      if Length (Seq) <= 1 then
          Stop := False;
          Visit (Seq, True, True, 1, Stop);
          return;
@@ -122,7 +127,7 @@ package body Permutations is
    end Generate;
 
    procedure Generate_Heap (Seq : in out Sequence) is
-      N     : constant Natural := Seq'Length;
+      N     : constant Natural := Length (Seq);
       Stop  : Boolean          := False;
       Count : Positive;
       Total : Long_Long_Integer;
@@ -135,11 +140,11 @@ package body Permutations is
       end if;
 
       declare
-         C     : array (0 .. N - 1) of Natural := [others => 0];
-         First : constant Index_Type           := Seq'First;
+         C  : array (0 .. N - 1) of Natural := [others => 0];
+         Lo : constant Index_Type           := First (Seq);
          function Off (K : Natural) return Index_Type is
          begin
-            return At_Off (First, K);
+            return At_Off (Lo, K);
          end Off;
       begin
          Total := Factorial (N);
@@ -173,7 +178,7 @@ package body Permutations is
    end Generate_Heap;
 
    procedure Generate_SJT (Seq : in out Sequence) is
-      N     : constant Natural := Seq'Length;
+      N     : constant Natural := Length (Seq);
       Stop  : Boolean          := False;
       Count : Positive         := 1;
    begin
@@ -188,7 +193,7 @@ package body Permutations is
          type Dir_Array is array (0 .. N - 1) of Integer;
          Rank       : Rank_Array;
          Dir        : Dir_Array := [others => -1];
-         First      : constant Index_Type := Seq'First;
+         Lo         : constant Index_Type := First (Seq);
          Mobile     : Integer;
          Neighbor   : Integer;
          Moved_Rank : Positive;
@@ -196,7 +201,7 @@ package body Permutations is
 
          function Off (K : Natural) return Index_Type is
          begin
-            return At_Off (First, K);
+            return At_Off (Lo, K);
          end Off;
 
          function Largest_Mobile return Integer is

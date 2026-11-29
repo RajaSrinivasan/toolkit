@@ -265,6 +265,95 @@ else
    bad "compare mode counts for abc" "$cmp_err"
 fi
 
+# --- library-level instantiations: ustring and vector ---
+
+# default type is string and is recorded on the totals line
+out=$("$BIN" abc) || true
+if printf "%s\n" "$out" | grep -q 'type=string'; then
+   ok "default type=string on totals"
+else
+   bad "default type=string on totals" "$out"
+fi
+
+set +e
+err=$("$BIN" -t foo abc 2>&1)
+st=$?
+set -e
+if [[ $st -ne 0 ]]; then
+   ok "unknown type rejected"
+else
+   bad "unknown type rejected" "$err"
+fi
+
+for tname in ustring vector; do
+   out=$("$BIN" -t "$tname" abc) || { bad "lex $tname abc exit"; out=""; }
+   check_count_first_last "lex $tname abc" "$out" 6 "abc" "cba" "lex"
+   if printf "%s\n" "$out" | grep -q "type=$tname"; then
+      ok "lex $tname totals record type"
+   else
+      bad "lex $tname totals record type" "$out"
+   fi
+
+   out=$("$BIN" -t "$tname" -a heap abc) || { bad "heap $tname abc exit"; out=""; }
+   c=$(count_of "$out")
+   f=$(first_perm "$out")
+   if [[ "$c" == "6" && "$f" == "abc" && "$(algo_of "$out")" == "heap" ]]; then
+      ok "heap $tname abc"
+   else
+      bad "heap $tname abc" "$out"
+   fi
+
+   out=$("$BIN" -t "$tname" -a sjt abc) || { bad "sjt $tname abc exit"; out=""; }
+   c=$(count_of "$out")
+   f=$(first_perm "$out")
+   if [[ "$c" == "6" && "$f" == "abc" && "$(algo_of "$out")" == "sjt" ]]; then
+      ok "sjt $tname abc"
+   else
+      bad "sjt $tname abc" "$out"
+   fi
+
+   out=$("$BIN" -t "$tname" aab) || { bad "lex $tname aab exit"; out=""; }
+   check_count_first_last "lex $tname aab" "$out" 3 "aab" "baa" "lex"
+
+   out=$("$BIN" -t "$tname" -a heap aab) || { bad "heap $tname aab exit"; out=""; }
+   c=$(count_of "$out")
+   f=$(first_perm "$out")
+   if [[ "$c" == "6" && "$f" == "aab" ]]; then
+      ok "heap $tname aab count 6"
+   else
+      bad "heap $tname aab count 6" "$out"
+   fi
+
+   out=$("$BIN" -t "$tname" a) || { bad "lex $tname a exit"; out=""; }
+   check_count_first_last "lex $tname a" "$out" 1 "a" "a" "lex"
+
+   out=$("$BIN" -t "$tname" "") || { bad "lex $tname empty exit"; out=""; }
+   check_count_first_last "lex $tname empty" "$out" 1 "" "" "lex"
+
+   # unique-char set equals the string instantiation
+   lex_str=$("$BIN" abc)
+   lex_t=$("$BIN" -t "$tname" abc)
+   if [[ "$(sorted_perms "$lex_str")" == "$(sorted_perms "$lex_t")" ]]; then
+      ok "lex $tname abc set equals string"
+   else
+      bad "lex $tname abc set equals string" "$lex_t"
+   fi
+
+   set +e
+   cmp_err=$({ "$BIN" -t "$tname" -c abc 2>&1; })
+   st=$?
+   set -e
+   lex_c=$(printf "%s\n" "$cmp_err" | awk '/^lex/{print $2}')
+   heap_c=$(printf "%s\n" "$cmp_err" | awk '/^heap/{print $2}')
+   sjt_c=$(printf "%s\n" "$cmp_err" | awk '/^sjt/{print $2}')
+   if [[ $st -eq 0 && "$lex_c" == "6" && "$heap_c" == "6" && "$sjt_c" == "6" ]] \
+      && printf "%s\n" "$cmp_err" | grep -q "type=$tname"; then
+      ok "compare $tname abc"
+   else
+      bad "compare $tname abc" "status=$st $cmp_err"
+   fi
+done
+
 echo
 if [[ $fail -eq 0 ]]; then
    echo "All $total permute tests passed."
