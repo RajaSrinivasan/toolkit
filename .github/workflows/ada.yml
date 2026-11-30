@@ -23,23 +23,33 @@ jobs:
 
       - name: Build
         run: |
-          cd adalib ; alr build
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd adalib && alr build) 2>&1 | tee ci-logs/adalib-build.log
 
       - name: Utilities
         run: |
-          cd utilities; python3 buildall.py
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd utilities && python3 buildall.py) 2>&1 | tee ci-logs/utilities-build.log
 
       - name: Examples
         run: |
-          cd examples; source build.sh
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd examples && source build.sh) 2>&1 | tee ci-logs/examples-build.log
 
       - name: UpdatePath
         run: echo "$HOME/toolkit/utilities/bin" >> $GITHUB_PATH
 
       - name: Publish
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: "artifacts"
+          name: toolkit-ada
           path: |
+            ci-logs/
             ./examples/bin/*
             ./utilities/bin/*
+          if-no-files-found: warn
+          retention-days: 30
