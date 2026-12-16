@@ -1,5 +1,6 @@
 with Ada.Text_IO; use Ada.Text_IO;
 
+with Ada.Directories;
 with Ada.Strings.Fixed;       use Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;   use Ada.Strings.Unbounded;
 with Ada.Characters.Handling; use Ada.Characters.Handling;
@@ -13,6 +14,13 @@ with GNAT.Expect;
 
 package body impl is
    use GNAT.Strings;
+
+   -- Temporary copies live under TMPDIR (or /tmp) and are named so a cleanup
+   -- never deletes anything that was not created here. These objects have to
+   -- precede the subprogram bodies.
+   Temp_Prefix : constant String := "codemd-gnatformat-";
+   Temp_Serial : Natural := 0;
+
    -- codemd: begin segment=patterns caption="Patterns for codemd directives"
    cmdid      : constant String := "codemd" & ":";
 
@@ -85,6 +93,214 @@ package body impl is
       return Extension = ".adb" or else Extension = ".ads";
    end Is_Ada_Source;
 
+   function Temporary_Root return String is
+      Env : GNAT.OS_Lib.String_Access := GNAT.OS_Lib.Getenv ("TMPDIR");
+   begin
+      if GNAT.OS_Lib."=" (Env, null) or else Env.all'Length = 0 then
+         if GNAT.OS_Lib."/=" (Env, null) then
+            GNAT.OS_Lib.Free (Env);
+         end if;
+         return "/tmp";
+      end if;
+      declare
+         Value : constant String := Env.all;
+      begin
+         GNAT.OS_Lib.Free (Env);
+         return Value;
+      end;
+   end Temporary_Root;
+
+   procedure Delete_Tree (Dir : String) is
+      use Ada.Directories;
+      Directory : GNAT.Directory_Operations.Dir_Type;
+      Opened    : Boolean := False;
+      Item      : String (1 .. 1024);
+      Last      : Natural;
+   begin
+      if Dir'Length = 0 or else not Exists (Dir) then
+         return;
+      end if;
+
+      declare
+         Name : constant String := Simple_Name (Dir);
+      begin
+         if Name'Length < Temp_Prefix'Length
+           or else Name (Name'First .. Name'First + Temp_Prefix'Length - 1)
+           /= Temp_Prefix
+         then
+            Put_Line (Standard_Error, "codemd: refusing to remove " & Dir);
+            return;
+         end if;
+      end;
+
+      GNAT.Directory_Operations.Open (Directory, Dir);
+      Opened := True;
+      loop
+         GNAT.Directory_Operations.Read (Directory, Item, Last);
+         exit when Last = 0;
+         if Item (1 .. Last) /= "." and then Item (1 .. Last) /= ".." then
+            Delete_File
+              (Dir & GNAT.Directory_Operations.Dir_Separator & Item (1 .. Last));
+         end if;
+      end loop;
+      GNAT.Directory_Operations.Close (Directory);
+      Opened := False;
+      Delete_Directory (Dir);
+   exception
+      when others =>
+         if Opened then
+            GNAT.Directory_Operations.Close (Directory);
+         end if;
+         raise;
+   end Delete_Tree;
+
+   procedure Release_Formatted_Copy
+     (Temp_Dir : Ada.Strings.Unbounded.Unbounded_String)
+   is
+   begin
+      Delete_Tree (Ada.Strings.Unbounded.To_String (Temp_Dir));
+   end Release_Formatted_Copy;
+
+   procedure Dump_Log (Path : String) is
+      File : File_Type;
+      Line : String (1 .. 512);
+      Last : Natural;
+   begin
+      if not Ada.Directories.Exists (Path) then
+         return;
+      end if;
+      Open (File, In_File, Path);
+      while not End_Of_File (File) loop
+         Get_Line (File, Line, Last);
+         Put_Line (Standard_Error, Line (1 .. Last));
+      end loop;
+      Close (File);
+   exception
+      when others =>
+         if Is_Open (File) then
+            Close (File);
+         end if;
+   end Dump_Log;
+
+   function Make_Temp_Directory return String is
+      use Ada.Directories;
+      Pid : constant String :=
+        Number_Image (GNAT.OS_Lib.Pid_To_Integer (GNAT.OS_Lib.Current_Process_Id));
+   begin
+      Temp_Serial := Temp_Serial + 1;
+      declare
+         Name : constant String :=
+           Compose
+             (Temporary_Root,
+              Temp_Prefix & Pid & "-" & Number_Image (Temp_Serial));
+      begin
+         Create_Directory (Name);
+         return Name;
+      end;
+   end Make_Temp_Directory;
+
+   procedure Format_Ada_Copy
+     (Filename : String;
+      Path     : out Ada.Strings.Unbounded.Unbounded_String;
+      Temp_Dir : out Ada.Strings.Unbounded.Unbounded_String)
+   is
+      Exec : GNAT.OS_Lib.String_Access :=
+        GNAT.OS_Lib.Locate_Exec_On_Path ("gnatformat");
+   begin
+      Path := Null_Unbounded_String;
+      Temp_Dir := Null_Unbounded_String;
+
+      if GNAT.OS_Lib."=" (Exec, null) then
+         -- A warning plus the unformatted listing would still exit zero, so
+         -- a caller that asked for formatting would not notice it was skipped.
+         Put_Line
+           (Standard_Error,
+            "codemd: --gnatformat was requested but gnatformat is not on PATH");
+         Put_Line
+           (Standard_Error,
+            "codemd: install it with utilities/install-gnatformat.sh");
+         Put_Line
+           (Standard_Error,
+            "codemd: or: alr --non-interactive install gnatformat_bin");
+         raise Format_Error;
+      end if;
+
+      declare
+         Program : constant String := Exec.all;
+         Dir     : constant String := Make_Temp_Directory;
+         Dest    : constant String :=
+           Dir & GNAT.Directory_Operations.Dir_Separator
+           & Ada.Directories.Simple_Name (Filename);
+         Log     : constant String :=
+           Dir & GNAT.Directory_Operations.Dir_Separator & "gnatformat.out";
+         Args    : GNAT.OS_Lib.Argument_List (1 .. 2);
+         Spawned : Boolean;
+         Code    : Integer;
+      begin
+         GNAT.OS_Lib.Free (Exec);
+
+         if cli.Verbose then
+            Put_Line (Standard_Error, "codemd: formatting " & Filename);
+         end if;
+
+         Ada.Directories.Copy_File (Filename, Dest);
+         GNAT.OS_Lib.Set_Writable (Dest);
+
+         -- --no-project: the copy is outside any project, and a .gpr in the
+         -- current directory would otherwise be loaded and can fail the run.
+         Args (1) := new String'("--no-project");
+         Args (2) := new String'(Dest);
+         GNAT.OS_Lib.Spawn
+           (Program_Name => Program,
+            Args         => Args,
+            Output_File  => Log,
+            Success      => Spawned,
+            Return_Code  => Code,
+            Err_To_Out   => True);
+         GNAT.OS_Lib.Free (Args (1));
+         GNAT.OS_Lib.Free (Args (2));
+
+         if not Spawned or else Code /= 0 then
+            Put_Line
+              (Standard_Error, "codemd: gnatformat failed for " & Filename);
+            if not Spawned then
+               Put_Line
+                 (Standard_Error, "codemd: could not execute gnatformat");
+            else
+               Put_Line
+                 (Standard_Error,
+                  "codemd: gnatformat exit status" & Integer'Image (Code));
+            end if;
+            Dump_Log (Log);
+            Delete_Tree (Dir);
+            raise Format_Error;
+         end if;
+
+         Path := To_Unbounded_String (Dest);
+         Temp_Dir := To_Unbounded_String (Dir);
+      exception
+         when Format_Error =>
+            raise;
+         when others =>
+            Delete_Tree (Dir);
+            Put_Line
+              (Standard_Error,
+               "codemd: could not prepare a formatted copy of " & Filename);
+            raise Format_Error;
+      end;
+   exception
+      when Format_Error =>
+         raise;
+      when others =>
+         if GNAT.OS_Lib."/=" (Exec, null) then
+            GNAT.OS_Lib.Free (Exec);
+         end if;
+         Put_Line
+           (Standard_Error,
+            "codemd: could not prepare a formatted copy of " & Filename);
+         raise Format_Error;
+   end Format_Ada_Copy;
+
    function ZeroPrefixed (val : Integer; length : Integer := 4) return String
    is
       valimg : constant String := Integer'Image (val);
@@ -142,7 +358,8 @@ package body impl is
    procedure Extract
      (inputfilename : String;
       segment       : String := "*";
-      caption       : GNAT.Strings.String_Access := null)
+      caption       : GNAT.Strings.String_Access := null;
+      content_path  : String := "")
    is
       inpfile    : File_Type;
       inpline    : String (1 .. 512);
@@ -315,17 +532,16 @@ package body impl is
          end if;
       end if ;
 
-      declare
-         filetype : constant String := gnat.directory_operations.File_Extension(inputfilename);
-      begin
-         if filetype = ".adb" or
-            filetype = ".ads" then
-            ada_source := true ;
-         else
-            Put_Line("File " & inputfilename & " is not an Ada source file");
-         end if ;
-      end ;
-      Open (inpfile, In_File, inputfilename);
+      if Is_Ada_Source (inputfilename) then
+         ada_source := True;
+      else
+         Put_Line ("File " & inputfilename & " is not an Ada source file");
+      end if;
+      if content_path'Length > 0 then
+         Open (inpfile, In_File, content_path);
+      else
+         Open (inpfile, In_File, inputfilename);
+      end if;
 
       while not End_Of_File (inpfile) loop
          Get_Line (inpfile, inpline, inplinelen);
@@ -355,7 +571,8 @@ package body impl is
      (inputfilename : String;
       lineno_from   : Integer;
       linecount     : Integer;
-      caption       : GNAT.Strings.String_Access := null)
+      caption       : GNAT.Strings.String_Access := null;
+      content_path  : String := "")
    is
 
       inpfile    : File_Type;
@@ -366,7 +583,11 @@ package body impl is
       ada_source : constant Boolean := Is_Ada_Source (inputfilename);
 
    begin
-      Open (inpfile, In_File, inputfilename);
+      if content_path'Length > 0 then
+         Open (inpfile, In_File, content_path);
+      else
+         Open (inpfile, In_File, inputfilename);
+      end if;
       if ada_source then
          Emit_Prolog
            (caption, "Reference : " & inputfilename,

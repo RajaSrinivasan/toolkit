@@ -1,0 +1,7 @@
+Processing file fixtures/messy.ads
+Found caption Unformatted spec
+File : messy.ads
+
+```{.ada .bg-beige .numberLines startFrom="3" #lst-spec lst-cap="Unformatted spec"}
+procedure Run;function Value return Integer;
+```
