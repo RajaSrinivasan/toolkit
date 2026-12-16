@@ -1,0 +1,11 @@
+Processing file fixtures/sample.adb
+Found caption Starts with a skip
+File : sample.adb
+
+```{.ada .bg-beige}
+--  ...skipped...
+```
+
+```{.ada .bg-beige .numberLines startFrom="28" #lst-lead lst-cap="Starts with a skip"}
+   null;
+```

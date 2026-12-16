@@ -1,0 +1,9 @@
+Processing file fixtures/sample.gpr
+**Reference : fixtures/sample.gpr**
+```
+0002 | 
+0003 |    -- codemd: begin segment=compiler caption="Compiler package"
+0004 |    package Compiler is
+0005 |       for Default_Switches ("Ada") use ("-g");
+0006 |    end Compiler;
+```

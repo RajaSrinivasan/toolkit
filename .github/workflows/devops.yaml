@@ -22,11 +22,26 @@ jobs:
           mkdir -p ci-logs
           (cd adalib && alr --non-interactive build) 2>&1 | tee ci-logs/adalib-build.log
 
+      - name: Build codemd
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd utilities/codemd && alr --non-interactive build) 2>&1 | tee ci-logs/codemd-build.log
+
+      - name: Test codemd listings
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          bash utilities/codemd/tests/run.sh 2>&1 | tee ci-logs/codemd-listings.log
+
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: toolkit-devops
-          path: ci-logs/
+          path: |
+            ci-logs/
+            utilities/bin/codemd
+            utilities/codemd/tests/out/
           if-no-files-found: warn
           retention-days: 30

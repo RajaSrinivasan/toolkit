@@ -1,0 +1,10 @@
+Processing file fixtures/sample.adb
+**Reference : fixtures/sample.adb**
+```{.ada .bg-beige .numberLines startFrom="4"}
+procedure Demo is
+begin
+   -- codemd: skipbegin
+   Put_Line ("hidden");
+   -- codemd: skipend
+   null;
+```
