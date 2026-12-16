@@ -39,6 +39,13 @@ jobs:
           mkdir -p ci-logs
           (cd examples && source build.sh) 2>&1 | tee ci-logs/examples-build.log
 
+      - name: Test codemd listings
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          bash utilities/codemd/tests/run.sh 2>&1 | tee ci-logs/codemd-listings.log
+
       - name: UpdatePath
         run: echo "$HOME/toolkit/utilities/bin" >> $GITHUB_PATH
 
@@ -51,5 +58,6 @@ jobs:
             ci-logs/
             ./examples/bin/*
             ./utilities/bin/*
+            utilities/codemd/tests/out/
           if-no-files-found: warn
           retention-days: 30

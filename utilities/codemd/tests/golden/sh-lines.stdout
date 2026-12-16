@@ -1,0 +1,12 @@
+Processing file fixtures/sample.sh
+**Reference : fixtures/sample.sh**
+```
+0001 | #!/bin/sh
+0002 | # codemd: begin segment=buildsh caption="Build script"
+0003 | echo hello
+0004 | echo world
+0005 | # codemd: skipbegin
+0006 | echo secret-skipped
+0007 | # codemd: skipend
+0008 | echo done
+```

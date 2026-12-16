@@ -1,0 +1,21 @@
+---
+title: "codemd Ada listings"
+format:
+  html:
+    toc: false
+---
+
+The procedure is @lst-demo. The helper is @lst-helper.
+
+{{< include ../golden/ada-star/demo.md >}}
+
+{{< include ../golden/ada-star/helper.md >}}
+
+Line-range extract, numbered from the source line:
+
+```{.ada .bg-beige .numberLines startFrom="16"}
+   if Flag then
+      return 1;
+   else
+      return 0;
+```

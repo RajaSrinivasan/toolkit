@@ -1,0 +1,8 @@
+Processing file fixtures/sample.ads
+Found caption Public API
+File : sample.ads
+
+```{.ada .bg-beige .numberLines startFrom="3" #lst-api lst-cap="Public API"}
+   procedure Run;
+   function Value return Integer;
+```

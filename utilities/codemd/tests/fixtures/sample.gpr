@@ -1,0 +1,9 @@
+project Sample is
+
+   -- codemd: begin segment=compiler caption="Compiler package"
+   package Compiler is
+      for Default_Switches ("Ada") use ("-g");
+   end Compiler;
+   -- codemd: end
+
+end Sample;

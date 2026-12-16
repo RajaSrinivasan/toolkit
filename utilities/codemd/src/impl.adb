@@ -17,7 +17,6 @@ package body impl is
    cmdid      : constant String := "codemd" & ":";
 
    strpat     : constant Pattern_Matcher := Compile ('"' & "(.+)" & '"');
-   wordpat    : constant Pattern_Matcher := Compile ("[a-zA-Z_]+");   
 
    beginpat   : constant Pattern_Matcher :=
      Compile (cmdid & " +begin" & " +segment=([a-zA-Z0-9]+)" );
@@ -29,35 +28,62 @@ package body impl is
 
    -- codemd: end
 
-   keywordpat : constant Pattern_Matcher :=
-     Compile
-       ("procedure|begin|end|function|with|use|if|then|else",
-        GNAT.Regpat.Case_Insensitive);
+   -- Shown between Ada fences. Two spaces after "--" keep the marker an Ada
+   -- comment while staying visibly distinct from source comments.
+   Ada_Skip_Marker : constant String := "--  ...skipped...";
 
-   function KeywordMarkup (txt : String) return String is
+   function Number_Image (Value : Integer) return String is
+      Image : constant String := Integer'Image (Value);
    begin
-      if Match (keywordpat, txt) then
-         return txt;
+      if Image'Length > 0 and then Image (Image'First) = ' ' then
+         return Image (Image'First + 1 .. Image'Last);
       end if;
-      return txt;
-   end KeywordMarkup;
+      return Image;
+   end Number_Image;
 
-   function Markup (txt : String) return String is
-      Matches : Match_Array (0 .. 0);
-   begin
-      loop
-         Match (wordpat, txt, Matches, txt'First);
-         if Matches (0) = No_Match then
-            return txt;
+   -- Quarto listing ids are #lst-<name>. Segment names are alphanumeric;
+   -- anything else becomes a single hyphen so the id stays a valid HTML id.
+   function Listing_Id (Segment_Name : String) return String is
+      function Sanitize (Source : String) return String is
+         Buffer : String (1 .. Source'Length);
+         Length : Natural := 0;
+      begin
+         for C of Source loop
+            if Is_Alphanumeric (C) or else C = '_' or else C = '-' then
+               Length := Length + 1;
+               Buffer (Length) := C;
+            elsif Length > 0 and then Buffer (Length) /= '-' then
+               Length := Length + 1;
+               Buffer (Length) := '-';
+            end if;
+         end loop;
+         while Length > 0 and then Buffer (Length) = '-' loop
+            Length := Length - 1;
+         end loop;
+         if Length = 0 then
+            return "segment";
          end if;
-         return
-           txt (txt'first .. Matches (0).First - 1)
-           & KeywordMarkup (txt (Matches (0).First .. Matches (0).Last))
-           & Markup (txt (Matches (0).Last + 1 .. txt'Last));
-      end loop;
-   end Markup;
+         return Buffer (1 .. Length);
+      end Sanitize;
+   begin
+      return "lst-" & Sanitize (Segment_Name);
+   end Listing_Id;
 
-   function pretty (txt : String) return String renames Markup;
+   function Segment_Caption
+     (Name : String; Caption : GNAT.Strings.String_Access) return String is
+   begin
+      if GNAT.Strings."/=" (Caption, null) and then Caption.all'Length > 0 then
+         return Caption.all;
+      end if;
+      return Name;
+   end Segment_Caption;
+
+   function Is_Ada_Source (Filename : String) return Boolean is
+      Extension : constant String :=
+        GNAT.Directory_Operations.File_Extension (Filename);
+   begin
+      return Extension = ".adb" or else Extension = ".ads";
+   end Is_Ada_Source;
 
    function ZeroPrefixed (val : Integer; length : Integer := 4) return String
    is
@@ -71,11 +97,12 @@ package body impl is
    begin
       Put (ZeroPrefixed (lineno));
       Put (" | ");
-      Put_Line (pretty (line));
+      Put_Line (line);
    end Emit_Line;
 
    procedure Emit_Prolog
-     (caption : GNAT.Strings.String_Access; inputfilename : String) is
+     (caption : GNAT.Strings.String_Access; inputfilename : String;
+      ada_source : Boolean := False; start_from : Integer := 1) is
    begin
       Put ("**");
       if caption.all'Length /= 0 then
@@ -87,34 +114,23 @@ package body impl is
       Put ("**");
       New_Line;
       --Put_Line ("``` {style=""background-color: beige; color:steel-blue""}");
-      Put_Line ("```");
-  
+      if ada_source then
+         Put ("```{.ada .bg-beige .numberLines startFrom=""");
+         Put (Number_Image (start_from));
+         Put_Line ("""}");
+      else
+         Put_Line ("```");
+      end if;
+
    end Emit_Prolog;
 
-   procedure Emit_Segment_Prolog
-     (segname : String; 
-      caption : GNAT.Strings.String_Access; 
-      inputfilename : String ;
-      ada_source : Boolean ) is
+   procedure Emit_Segment_Prolog (inputfilename : String) is
    begin
+      Put_Line ("```");
 
-      if ada_source then
-         Put("```{.ada .bg-beige #lst-patterns lst-cap=");
-         Put('"');
-         if gnat.strings."/="(caption,null) and then caption.all'Length > 0 then
-            Put(caption.all);
-         else
-            Put(segname);
-         end if;
-         Put('"');
-         Put_Line("}");
-   else
-   Put_Line("```");
-   end if ;
-
-      Put("File : ");
-      Put_Line(gnat.Directory_Operations.Base_Name(inputfilename));
-      New_Line ;
+      Put ("File : ");
+      Put_Line (GNAT.Directory_Operations.Base_Name (inputfilename));
+      New_Line;
 
    end Emit_Segment_Prolog;
 
@@ -169,40 +185,124 @@ package body impl is
          Match (captionpat, inpline (segspec (1).Last.. inplinelen), captspec) ;
          if captspec (0) /= No_Match then
             --pragma Debug(Put_Line("Found caption " & inpline(captspec (1).First .. captspec (1).Last)));
-            Put_Line("Found caption " & inpline(captspec (1).First .. captspec (1).Last));            
+            Put_Line("Found caption " & inpline(captspec (1).First .. captspec (1).Last));
             captoverride := new String'(inpline(captspec (1).First .. captspec (1).Last));
          end if ;
 
          if segment = "*" then
-            Create( listfile , Out_File, output_dir.all & 
-                                         GNAT.Directory_Operations.Dir_Separator & 
+            Create( listfile , Out_File, output_dir.all &
+                                         GNAT.Directory_Operations.Dir_Separator &
                                          segname &
                                          ".md");
             Set_Output(listfile);
          end if;
 
-         Emit_Segment_Prolog (segname , captoverride , Name(inpfile) , ada_source );
-         while not End_Of_File (inpfile) loop
-            Get_Line (inpfile, inpline, inplinelen);
-            lineno := lineno + 1;
-            if Match (endpat, inpline (1 .. inplinelen)) then
-               Emit_Epilog ;           
-               if segment = "*" then
-                  Close (listfile);
-                  Set_Output (Standard_Output);               
+         if not ada_source then
+            Emit_Segment_Prolog (Name (inpfile));
+            while not End_Of_File (inpfile) loop
+               Get_Line (inpfile, inpline, inplinelen);
+               lineno := lineno + 1;
+               if Match (endpat, inpline (1 .. inplinelen)) then
+                  Emit_Epilog ;
+                  if segment = "*" then
+                     Close (listfile);
+                     Set_Output (Standard_Output);
+                  end if;
+                  return;
+               elsif Match (skippat, inpline (1 .. inplinelen)) then
+                  New_Line;
+                  Put_Line ("...skipped...");
+                  Skip_Section;
+                  New_Line;
+               else
+                  Emit_Line (lineno, inpline (1 .. inplinelen));
                end if;
-               return;
-            elsif Match (skippat, inpline (1 .. inplinelen)) then
+            end loop;
+         else
+            -- Pandoc numbers every line in a fence from startFrom. A skip
+            -- omits source lines, so the fence is closed and the next real
+            -- line opens a new one at that line's number. The marker is its
+            -- own unnumbered Ada fence; only the first fence has the listing id.
+            declare
+               Fence_Open : Boolean := False;
+               Opened_Any : Boolean := False;
+               Chunk      : Natural := 0;
+
+               procedure Close_Ada_Fence is
+               begin
+                  if Fence_Open then
+                     Emit_Epilog;
+                     Fence_Open := False;
+                  end if;
+               end Close_Ada_Fence;
+
+               procedure Open_Ada_Fence (Start_Line : Integer) is
+               begin
+                  Chunk := Chunk + 1;
+                  Put ("```{.ada .bg-beige .numberLines startFrom=""");
+                  Put (Number_Image (Start_Line));
+                  Put ("""");
+                  if Chunk = 1 then
+                     Put (" #");
+                     Put (Listing_Id (segname));
+                     Put (" lst-cap=""");
+                     Put (Segment_Caption (segname, captoverride));
+                     Put ("""");
+                  end if;
+                  Put_Line ("}");
+                  Fence_Open := True;
+                  Opened_Any := True;
+               end Open_Ada_Fence;
+            begin
+               Put ("File : ");
+               Put_Line (GNAT.Directory_Operations.Base_Name (Name (inpfile)));
                New_Line;
-               Put_Line ("...skipped...");
-               Skip_Section;
-               New_Line;
-            else
-               Emit_Line (lineno, inpline (1 .. inplinelen));
-            end if;
-         end loop;
+
+               while not End_Of_File (inpfile) loop
+                  Get_Line (inpfile, inpline, inplinelen);
+                  lineno := lineno + 1;
+                  if Match (endpat, inpline (1 .. inplinelen)) then
+                     if not Opened_Any then
+                        Open_Ada_Fence (lineno);
+                     end if;
+                     Close_Ada_Fence;
+                     if segment = "*" then
+                        Close (listfile);
+                        Set_Output (Standard_Output);
+                     end if;
+                     return;
+                  elsif Match (skippat, inpline (1 .. inplinelen)) then
+                     declare
+                        Was_Open : constant Boolean := Fence_Open;
+                     begin
+                        -- A markdown paragraph would let Quarto turn "--" into
+                        -- an en dash. An unnumbered Ada fence keeps the comment
+                        -- literal and out of the source line count.
+                        Close_Ada_Fence;
+                        if Was_Open then
+                           New_Line;
+                        end if;
+                        Put_Line ("```{.ada .bg-beige}");
+                        Put_Line (Ada_Skip_Marker);
+                        Put_Line ("```");
+                        Skip_Section;
+                        New_Line;
+                     end;
+                  else
+                     if not Fence_Open then
+                        Open_Ada_Fence (lineno);
+                     end if;
+                     Put_Line (inpline (1 .. inplinelen));
+                  end if;
+               end loop;
+
+               if Fence_Open then
+                  Emit_Epilog;
+               end if;
+            end;
+         end if;
       end Process_Segment;
- 
+
       --codemd: end
    begin
       --codemd: begin segment=Process
@@ -263,15 +363,27 @@ package body impl is
       inplinelen : Natural;
       lineno     : Integer := 0;
       count      : Integer := 0;
+      ada_source : constant Boolean := Is_Ada_Source (inputfilename);
 
    begin
       Open (inpfile, In_File, inputfilename);
-      Emit_Prolog (caption, "Reference : " & inputfilename);
+      if ada_source then
+         Emit_Prolog
+           (caption, "Reference : " & inputfilename,
+            ada_source => True,
+            start_from => Integer'Max (lineno_from, 1));
+      else
+         Emit_Prolog (caption, "Reference : " & inputfilename);
+      end if;
       while not End_Of_File (inpfile) loop
          Get_Line (inpfile, inpline, inplinelen);
          lineno := lineno + 1;
          if lineno >= lineno_from then
-            Emit_Line (lineno, inpline (1 .. inplinelen));
+            if ada_source then
+               Put_Line (inpline (1 .. inplinelen));
+            else
+               Emit_Line (lineno, inpline (1 .. inplinelen));
+            end if;
             count := count + 1;
             if count >= linecount then
                exit;

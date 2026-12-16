@@ -1,0 +1,13 @@
+Processing file fixtures/sample.sh
+File fixtures/sample.sh is not an Ada source file
+Found caption Build script
+```
+File : sample.sh
+
+0003 | echo hello
+0004 | echo world
+
+...skipped...
+
+0008 | echo done
+```

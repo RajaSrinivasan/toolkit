@@ -1,0 +1,5 @@
+**Command : sh fixtures/emit.sh**
+```
+0002 | one
+0003 | two
+```
