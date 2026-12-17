@@ -40,6 +40,14 @@ package body cli is
 
       GNAT.Command_Line.Define_Switch
         (Config,
+         Gnatformat'Access,
+         Switch      => "-g",
+         Long_Switch => "--gnatformat",
+         Help        =>
+           "Format each Ada source with gnatformat before processing");
+
+      GNAT.Command_Line.Define_Switch
+        (Config,
          listingOption'Access,
          Switch      => "-l",
          Long_Switch => "--listing",
@@ -128,6 +136,9 @@ package body cli is
    begin
       Put ("Verbose ");
       Put (Verbose);
+      New_Line;
+      Put ("Gnatformat ");
+      Put (Gnatformat);
       New_Line;
       Put ("From Line ");
       Put (lineno_from'Image);

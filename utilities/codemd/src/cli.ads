@@ -9,6 +9,8 @@ package cli is
    HelpOption : aliased Boolean;
    allsections     : aliased Boolean := False;
    listingOption : aliased Boolean := False;
+   -- Opt-in. Off leaves every listing byte-for-byte unchanged.
+   Gnatformat : aliased Boolean := False;
    
    extractSection : aliased GNAT.Strings.String_Access;
    caption        : aliased GNAT.Strings.String_Access;

@@ -28,6 +28,15 @@ jobs:
           mkdir -p ci-logs
           (cd utilities/codemd && alr --non-interactive build) 2>&1 | tee ci-logs/codemd-build.log
 
+      - name: Install gnatformat
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          bash utilities/install-gnatformat.sh 2>&1 | tee ci-logs/gnatformat-install.log
+          if [ -x "$HOME/.alire/bin/gnatformat" ]; then
+            echo "$HOME/.alire/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Test codemd listings
         run: |
           set -o pipefail

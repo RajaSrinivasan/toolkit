@@ -29,7 +29,12 @@ build:
     - export PATH=$PATH:$ALIRE_PATH/bin
     - cd $EXAMPLES_PATH
     - source build.sh
+    - cd $CI_PROJECT_DIR
+    - bash utilities/install-gnatformat.sh
+    - export PATH="$HOME/.alire/bin:$PATH"
   artifacts:
+    when: always
+    expire_in: 30 days
     paths:
       - $EXAMPLES_PATH/bin/*
 
@@ -43,3 +48,8 @@ getcodemd:
            "https://gitlab.com/api/v4/projects/ada23%2Fcodemd/jobs/artifacts/main/download?job=build" \
            --output other.zip
     - unzip other.zip -d $TOOLS_PATH
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - other.zip

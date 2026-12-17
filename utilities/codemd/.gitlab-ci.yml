@@ -23,9 +23,12 @@ build:
   script:
     - cd $ADA_PROJECT_PATH/
     - $ALIRE_PATH/bin/alr -n build
-    - export PATH=$PATH:$ALIRE_PATH/bin
+    - export PATH=$PATH:$ALIRE_PATH/bin:$HOME/.alire/bin
+    - bash install-gnatformat.sh
 
   artifacts:
+    when: always
+    expire_in: 30 days
     paths:
       - $ARTIFACTS_PATH/*
 

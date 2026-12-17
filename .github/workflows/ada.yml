@@ -39,6 +39,16 @@ jobs:
           mkdir -p ci-logs
           (cd examples && source build.sh) 2>&1 | tee ci-logs/examples-build.log
 
+      - name: Install gnatformat
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          bash utilities/install-gnatformat.sh 2>&1 | tee ci-logs/gnatformat-install.log
+          if [ -x "$HOME/.alire/bin/gnatformat" ]; then
+            echo "$HOME/.alire/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Test codemd listings
         if: success() || failure()
         run: |
