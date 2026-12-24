@@ -82,6 +82,28 @@ Declaring an invalid, reserved, or duplicate flag name raises
 
 ## Parsing rules
 
+Flag parsing is done by `GNAT.Command_Line`, the GNAT library unit. `cmdtree`
+uses its low-level `Getopt` function with its own `Opt_Parser`, which is fed
+from the argument list. That lets the arguments come either from
+`Ada.Command_Line` or from the `Args` parameter of `Execute`, and it keeps no
+parser state between calls, so `Execute` can be called more than once in one
+process. Each flag visible to the selected command is given to `Getopt` by its
+long and short name, and `Getopt` is asked to return unrecognized switches and
+plain arguments rather than raise an error, so that `cmdtree` reports errors
+itself with its own messages.
+
+`cmdtree` itself selects the subcommand, decides which flags are visible
+(local flags of the selected command plus persistent flags of its ancestors),
+checks the number of positional arguments, generates help, and reports errors.
+No `GNAT.Command_Line` type is part of the public API.
+
+`GNAT.Command_Line` does not treat `--` as the end of the flags, so `cmdtree`
+splits the arguments at the first `--` and gives `Getopt` only the part before
+it. `Getopt` also does not accept a value attached to a short flag (`-nvalue`)
+or a value given to a boolean flag (`--name=false`). When `Getopt` returns such
+an argument as unrecognized, `cmdtree` reads it as that spelling, so these
+spellings still work.
+
 - The command is selected first: the parser walks the arguments, skips flags
   and their values, and follows each argument that names a subcommand of the
   current command. A flag of a subcommand may therefore appear before the
@@ -93,6 +115,8 @@ Declaring an invalid, reserved, or duplicate flag name raises
   `-n value`, and `-nvalue`. Boolean short flags can be grouped, as in `-vh`.
 - A boolean flag is `True` when given. `--name=true` and `--name=false`
   (also `1` and `0`) are accepted.
+- A flag that takes a value and is written `--name=` with an empty value is
+  an error: "flag --name needs a value".
 - A repeatable string flag collects one value per occurrence, in order.
 - `--` ends flag parsing. Later arguments are positional, or, where a
   subcommand is expected, an unknown command.

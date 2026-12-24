@@ -2,6 +2,9 @@ with Ada.Characters.Handling;
 with Ada.Command_Line;
 with Ada.Text_IO;           use Ada.Text_IO;
 
+with GNAT.Command_Line;
+with GNAT.OS_Lib;
+
 with cmdtree.commands;
 with cmdtree.help;
 
@@ -16,6 +19,7 @@ package body cmdtree is
       Args : String := "") return Exit_Code
    is
       Tokens : String_List;
+      After  : String_List;  --  arguments after the first "--"
 
       --  Result of looking a flag name up for one command.
       type Found_Kind is (Not_Found, User_Flag, Help_Flag, Version_Flag);
@@ -122,70 +126,6 @@ package body cmdtree is
          return (others => <>);
       end Lookup_Short;
 
-      --  The flag anywhere in the tree, used to know whether an unknown flag
-      --  takes a value while the subcommand is still being selected.
-      function Lookup_Anywhere_Long (Name : String) return Found is
-         function Visit (C : Command_Access) return Found is
-         begin
-            for I in C.Flags.First_Index .. C.Flags.Last_Index loop
-               if To_String (C.Flags (I).Long) = Name then
-                  return (User_Flag, C, I);
-               end if;
-            end loop;
-            for Child of C.Children loop
-               declare
-                  R : constant Found := Visit (Child);
-               begin
-                  if R.Kind /= Not_Found then
-                     return R;
-                  end if;
-               end;
-            end loop;
-            return (others => <>);
-         end Visit;
-      begin
-         if Name = "help" or else Name = "version" then
-            return (Help_Flag, null, 1);
-         end if;
-         return Visit (Root);
-      end Lookup_Anywhere_Long;
-
-      function Lookup_Anywhere_Short (Name : Character) return Found is
-         function Visit (C : Command_Access) return Found is
-            S : constant String := [1 => Name];
-         begin
-            for I in C.Flags.First_Index .. C.Flags.Last_Index loop
-               if To_String (C.Flags (I).Short) = S then
-                  return (User_Flag, C, I);
-               end if;
-            end loop;
-            for Child of C.Children loop
-               declare
-                  R : constant Found := Visit (Child);
-               begin
-                  if R.Kind /= Not_Found then
-                     return R;
-                  end if;
-               end;
-            end loop;
-            return (others => <>);
-         end Visit;
-      begin
-         if Name = 'h' then
-            return (Help_Flag, null, 1);
-         end if;
-         return Visit (Root);
-      end Lookup_Anywhere_Short;
-
-      function Takes_Value (F : Found) return Boolean is
-      begin
-         return F.Kind = User_Flag
-           and then F.Owner.Flags (F.Index).Kind /= Bool_Flag;
-      end Takes_Value;
-
-      function Is_Flag_Token (T : String) return Boolean is
-        (T'Length >= 2 and then T (T'First) = '-');
-
       function Find_Child
         (C : Command_Access; Name : String) return Command_Access
       is
@@ -198,92 +138,136 @@ package body cmdtree is
          return null;
       end Find_Child;
 
+      --  "--" ends flag parsing. Split the arguments at the first "--":
+      --  Tokens keeps the part before it, which GNAT.Command_Line parses,
+      --  and After keeps the part after it, which is all positional.
+      --  GNAT.Command_Line sections are not used for this, because a second
+      --  "--" in the section makes Get_Argument recurse without end.
+      procedure Split_At_Dash_Dash is
+         Kept : String_List;
+         Seen : Boolean := False;
+      begin
+         for T of Tokens loop
+            if Seen then
+               After.Append (T);
+            elsif T = "--" then
+               Seen := True;
+            else
+               Kept.Append (T);
+            end if;
+         end loop;
+         Tokens := Kept;
+      end Split_At_Dash_Dash;
+
+      --  GNAT.Command_Line -----------------------------------------------
+      --
+      --  Flag parsing is done by the low-level Getopt of GNAT.Command_Line,
+      --  with its own Opt_Parser fed by the argument list, so that the
+      --  arguments can come from Execute's Args parameter and so that no
+      --  global parser state is kept between calls.
+      --
+      --  The switches string lists every flag Getopt should recognize. "*"
+      --  makes Getopt return unrecognized switches and non-switch arguments
+      --  instead of raising an error, so cmdtree reports them itself. A flag
+      --  that takes a value is declared with "=", which accepts
+      --  --flag=value, --flag value, -f=value, and -f value.
+
+      Parser : GNAT.Command_Line.Opt_Parser;
+
+      procedure Add_Switch_Names
+        (List : in out Unbounded_String; F : Flag)
+      is
+         Suffix : constant String :=
+           (if F.Kind = Bool_Flag then "" else "=");
+      begin
+         Append (List, " -" & To_String (F.Long) & Suffix);
+         if Length (F.Short) > 0 then
+            Append (List, " " & To_String (F.Short) & Suffix);
+         end if;
+      end Add_Switch_Names;
+
+      --  Switches of every flag in the tree, for selecting the command.
+      procedure Add_All (C : Command_Access; List : in out Unbounded_String) is
+      begin
+         for F of C.Flags loop
+            Add_Switch_Names (List, F);
+         end loop;
+         for Child of C.Children loop
+            Add_All (Child, List);
+         end loop;
+      end Add_All;
+
+      function All_Switches return String is
+         List : Unbounded_String := To_Unbounded_String ("*");
+      begin
+         Add_All (Root, List);
+         Append (List, " h -help -version");
+         return To_String (List);
+      end All_Switches;
+
+      --  Switches visible to the selected command: its own flags, and the
+      --  persistent flags of its ancestors.
+      function Visible_Switches (Sel : Command_Access) return String is
+         List : Unbounded_String := To_Unbounded_String ("*");
+         C    : Command_Access := Sel.Parent;
+      begin
+         for F of Sel.Flags loop
+            Add_Switch_Names (List, F);
+         end loop;
+         while C /= null loop
+            for F of C.Flags loop
+               if F.Persistent then
+                  Add_Switch_Names (List, F);
+               end if;
+            end loop;
+            C := C.Parent;
+         end loop;
+         Append (List, " h -help");
+         if Sel.Parent = null then
+            Append (List, " -version");
+         end if;
+         return To_String (List);
+      end Visible_Switches;
+
+      procedure Start_Parser is
+         List : constant GNAT.OS_Lib.Argument_List_Access :=
+           new GNAT.OS_Lib.Argument_List (1 .. Natural (Tokens.Length));
+      begin
+         for I in List'Range loop
+            List (I) := new String'(Tokens (I));
+         end loop;
+         GNAT.Command_Line.Initialize_Option_Scan
+           (Parser, List);
+      end Start_Parser;
+
       --  Phase 1: select the command ------------------------------------
       --
-      --  Walk the tokens, skipping flags and their values, and follow every
-      --  token that names a child of the current command. A local flag of a
-      --  subcommand can therefore appear before the subcommand name.
+      --  Let GNAT.Command_Line walk the arguments. It returns the
+      --  non-switch arguments, and cmdtree follows each one that names a
+      --  subcommand of the current command. A local flag of a subcommand can
+      --  therefore appear before the subcommand name.
 
       function Select_Command return Command_Access is
-         C    : Command_Access := Root;
-         I    : Positive := 1;
-         N    : constant Natural := Natural (Tokens.Length);
-         Stop : Boolean := False;  --  no more subcommands can be selected
-
-         function Tok (K : Positive) return String is (Tokens (K));
-
-         --  Skip the value of a flag, if the flag takes one and the value is
-         --  in the next token.
-         procedure Skip_Value (F : Found; Has_Inline : Boolean) is
-         begin
-            if Takes_Value (F) and then not Has_Inline and then I < N then
-               I := I + 1;
-            end if;
-         end Skip_Value;
-
+         C     : Command_Access := Root;
+         Stop  : Boolean := False;  --  no more subcommands can be selected
+         Sw    : constant String := All_Switches;
+         Ch    : Character;
+         Full  : Unbounded_String;
       begin
-         while I <= N loop
-            declare
-               T : constant String := Tok (I);
-            begin
-               if T = "--" then
-                  exit;
-               elsif Is_Flag_Token (T) then
-                  if T (T'First + 1) = '-' then
-                     --  Long flag: --name or --name=value
-                     declare
-                        Body_Text : constant String :=
-                          T (T'First + 2 .. T'Last);
-                        Eq        : constant Natural :=
-                          Ada.Strings.Unbounded.Index
-                            (To_Unbounded_String (Body_Text), "=");
-                        Name      : constant String :=
-                          (if Eq = 0 then Body_Text
-                           else Body_Text
-                             (Body_Text'First .. Body_Text'First + Eq - 2));
-                        F         : Found := Lookup_Long (C, Name);
-                     begin
-                        if F.Kind = Not_Found then
-                           F := Lookup_Anywhere_Long (Name);
-                        end if;
-                        Skip_Value (F, Eq /= 0);
-                     end;
-                  else
-                     --  Short flags: -x, -x=value, -xvalue, -xyz
-                     declare
-                        Rest : constant String := T (T'First + 1 .. T'Last);
-                        F    : Found :=
-                          Lookup_Short (C, Rest (Rest'First));
-                     begin
-                        if F.Kind = Not_Found then
-                           F := Lookup_Anywhere_Short (Rest (Rest'First));
-                        end if;
-                        if Rest'Length = 1 then
-                           Skip_Value (F, False);
-                        elsif Rest (Rest'First + 1) = '=' then
-                           null;  --  inline value
-                        elsif Takes_Value (F) then
-                           null;  --  attached value
-                        else
-                           --  Grouped booleans: a value flag ends the group.
-                           for K in Rest'First + 1 .. Rest'Last loop
-                              declare
-                                 G : Found := Lookup_Short (C, Rest (K));
-                              begin
-                                 if G.Kind = Not_Found then
-                                    G := Lookup_Anywhere_Short (Rest (K));
-                                 end if;
-                                 if Takes_Value (G) then
-                                    exit;
-                                 end if;
-                              end;
-                           end loop;
-                        end if;
-                     end;
-                  end if;
+         loop
+            Ch := GNAT.Command_Line.Getopt (Sw, Parser => Parser);
+            exit when Ch = ASCII.NUL;
+            if Ch = '*' then
+               Full := To_Unbounded_String
+                 (GNAT.Command_Line.Full_Switch (Parser));
+               if Length (Full) > 0 and then Element (Full, 1) = '-' then
+                  --  An unrecognized switch. Selection ignores it; the
+                  --  second pass reports it if it is not valid there.
+                  null;
                elsif not Stop and then not C.Children.Is_Empty then
                   declare
-                     Child : constant Command_Access := Find_Child (C, T);
+                     Child : constant Command_Access :=
+                       Find_Child (C, To_String (Full));
                   begin
                      if Child /= null then
                         C := Child;
@@ -294,10 +278,13 @@ package body cmdtree is
                else
                   Stop := True;
                end if;
-            end;
-            I := I + 1;
+            end if;
          end loop;
          return C;
+      exception
+         when GNAT.Command_Line.Invalid_Switch
+            | GNAT.Command_Line.Invalid_Parameter =>
+            return C;
       end Select_Command;
 
       --  Phase 2: parse flags and positionals for the selected command ---
@@ -348,12 +335,14 @@ package body cmdtree is
       end Set_Bool;
 
       procedure Parse (Sel : Command_Access) is
-         N         : constant Natural := Natural (Tokens.Length);
-         I         : Positive := 1;
-         Only_Args : Boolean := False;  --  "--" seen
-         Depth     : Command_Access := Root;
+         Sw    : constant String := Visible_Switches (Sel);
+         Ch    : Character;
+         Depth : Command_Access := Root;
 
-         function Tok (K : Positive) return String is (Tokens (K));
+         --  The switch Getopt returned last, when it was a boolean flag, so
+         --  that a following "-=value" can be read as --flag=value.
+         Last_Bool : Found := (others => <>);
+         Last_Name : Unbounded_String;
 
          procedure Unknown_Flag (Spelling : String) is
          begin
@@ -361,143 +350,141 @@ package body cmdtree is
                   & cmdtree.commands.Path (Sel.all) & """");
          end Unknown_Flag;
 
-         --  Apply one flag. Inline is set when the value was written after
-         --  "=" or attached. Returns nothing; errors are recorded.
-         procedure Apply
-           (F        : Found;
-            Spelling : String;
-            Inline   : Boolean;
-            Value    : String)
-         is
-            V     : Unbounded_String := To_Unbounded_String (Value);
-            Is_In : Boolean := Inline;
+         procedure Apply_Switch (Full : String; Value : String) is
+            F        : Found;
+            Spelling : Unbounded_String;
          begin
+            if Full'Length > 0 and then Full (Full'First) = '-' then
+               F := Lookup_Long (Sel, Full (Full'First + 1 .. Full'Last));
+               Spelling := To_Unbounded_String ("-" & Full);
+            else
+               F := Lookup_Short (Sel, Full (Full'First));
+               Spelling := To_Unbounded_String ("-" & Full);
+            end if;
+            Last_Bool := (others => <>);
+
             case F.Kind is
                when Not_Found =>
-                  Unknown_Flag (Spelling);
+                  Unknown_Flag (To_String (Spelling));
                when Help_Flag =>
-                  if Is_In then
-                     Fail (Sel, "flag " & Spelling & " takes no value");
-                  else
-                     Want_Help := True;
-                  end if;
+                  Want_Help := True;
                when Version_Flag =>
-                  if Is_In then
-                     Fail (Sel, "flag " & Spelling & " takes no value");
-                  elsif Root.Has_Version then
+                  if Root.Has_Version then
                      Want_Version := True;
                   else
-                     Unknown_Flag (Spelling);
+                     Unknown_Flag (To_String (Spelling));
                   end if;
                when User_Flag =>
                   if F.Owner.Flags (F.Index).Kind = Bool_Flag then
-                     if Is_In then
-                        Set_Value (Sel, F, Spelling, Value);
-                     else
-                        Set_Bool (F);
-                     end if;
+                     Set_Bool (F);
+                     Last_Bool := F;
+                     Last_Name := Spelling;
                   else
-                     if not Is_In then
-                        if I < N then
-                           I := I + 1;
-                           V := To_Unbounded_String (Tok (I));
-                           Is_In := True;
-                        else
-                           Fail (Sel, "flag " & Spelling & " needs a value");
-                           return;
-                        end if;
-                     end if;
-                     Set_Value (Sel, F, Spelling, To_String (V));
+                     Set_Value (Sel, F, To_String (Spelling), Value);
                   end if;
             end case;
-         end Apply;
+         end Apply_Switch;
+
+         --  An argument that Getopt did not recognize as a switch.
+         procedure Apply_Other (T : String) is
+         begin
+            if T'Length >= 2 and then T (T'First) = '-' then
+               --  "-=value" right after a boolean flag: --flag=value.
+               if T (T'First + 1) = '=' and then Last_Bool.Kind = User_Flag
+               then
+                  Set_Value (Sel, Last_Bool, To_String (Last_Name),
+                             T (T'First + 2 .. T'Last));
+                  Last_Bool := (others => <>);
+                  return;
+               end if;
+
+               --  "-fvalue": a short flag with its value attached.
+               if T (T'First + 1) /= '-' then
+                  declare
+                     F : constant Found :=
+                       Lookup_Short (Sel, T (T'First + 1));
+                  begin
+                     if F.Kind = User_Flag
+                       and then F.Owner.Flags (F.Index).Kind /= Bool_Flag
+                     then
+                        Set_Value (Sel, F, "-" & T (T'First + 1),
+                                   T (T'First + 2 .. T'Last));
+                        Last_Bool := (others => <>);
+                        return;
+                     end if;
+                  end;
+               end if;
+
+               --  An unknown long flag is named without its "=value".
+               declare
+                  Eq : Natural := 0;
+               begin
+                  if T'Length > 2 and then T (T'First + 1) = '-' then
+                     for K in T'Range loop
+                        if T (K) = '=' then
+                           Eq := K;
+                           exit;
+                        end if;
+                     end loop;
+                  end if;
+                  if Eq > 0 then
+                     Unknown_Flag (T (T'First .. Eq - 1));
+                  else
+                     Unknown_Flag (T);
+                  end if;
+               end;
+               Last_Bool := (others => <>);
+
+            elsif Depth /= Sel and then Find_Child (Depth, T) /= null then
+               --  A subcommand name on the path to the selected command.
+               Depth := Find_Child (Depth, T);
+               Last_Bool := (others => <>);
+            else
+               Sel.Positionals.Append (T);
+               Last_Bool := (others => <>);
+            end if;
+         end Apply_Other;
 
       begin
-         while I <= N loop
-            declare
-               T : constant String := Tok (I);
+         GNAT.Command_Line.Goto_Section ("", Parser);
+         loop
             begin
-               if not Only_Args and then T = "--" then
-                  Only_Args := True;
-               elsif not Only_Args and then Is_Flag_Token (T) then
-                  if T (T'First + 1) = '-' then
-                     declare
-                        Body_Text : constant String :=
-                          T (T'First + 2 .. T'Last);
-                        Eq        : Natural := 0;
-                     begin
-                        for K in Body_Text'Range loop
-                           if Body_Text (K) = '=' then
-                              Eq := K;
-                              exit;
-                           end if;
-                        end loop;
-                        if Eq = 0 then
-                           Apply (Lookup_Long (Sel, Body_Text), T,
-                                  False, "");
-                        else
-                           Apply (Lookup_Long
-                                    (Sel, Body_Text
-                                       (Body_Text'First .. Eq - 1)),
-                                  "--" & Body_Text
-                                    (Body_Text'First .. Eq - 1),
-                                  True, Body_Text (Eq + 1 .. Body_Text'Last));
-                        end if;
-                     end;
-                  else
-                     declare
-                        Rest : constant String := T (T'First + 1 .. T'Last);
-                        F    : constant Found :=
-                          Lookup_Short (Sel, Rest (Rest'First));
-                        Sp   : constant String :=
-                          "-" & Rest (Rest'First);
-                     begin
-                        if Rest'Length = 1 then
-                           Apply (F, Sp, False, "");
-                        elsif Rest (Rest'First + 1) = '=' then
-                           Apply (F, Sp, True,
-                                  Rest (Rest'First + 2 .. Rest'Last));
-                        elsif Takes_Value (F) or else F.Kind = Not_Found then
-                           if F.Kind = Not_Found then
-                              --  Unknown short flag. If the rest looks like
-                              --  a group of booleans, report the first one.
-                              null;
-                           end if;
-                           Apply (F, Sp, True,
-                                  Rest (Rest'First + 1 .. Rest'Last));
-                        else
-                           --  Grouped boolean short flags.
-                           Apply (F, Sp, False, "");
-                           for K in Rest'First + 1 .. Rest'Last loop
-                              declare
-                                 G : constant Found :=
-                                   Lookup_Short (Sel, Rest (K));
-                              begin
-                                 if Takes_Value (G) then
-                                    Apply (G, "-" & Rest (K),
-                                           K < Rest'Last,
-                                           (if K < Rest'Last
-                                            then Rest (K + 1 .. Rest'Last)
-                                            else ""));
-                                    exit;
-                                 end if;
-                                 Apply (G, "-" & Rest (K), False, "");
-                              end;
-                           end loop;
-                        end if;
-                     end;
-                  end if;
-               elsif not Only_Args and then Depth /= Sel
-                 and then Find_Child (Depth, T) /= null
-               then
-                  --  A subcommand name on the path to the selected command.
-                  --  After "--" the token is a positional argument instead.
-                  Depth := Find_Child (Depth, T);
-               else
-                  Sel.Positionals.Append (T);
-               end if;
+               Ch := GNAT.Command_Line.Getopt (Sw, Parser => Parser);
+            exception
+               when GNAT.Command_Line.Invalid_Parameter =>
+                  declare
+                     Full : constant String :=
+                       GNAT.Command_Line.Full_Switch (Parser);
+                  begin
+                     Fail (Sel, "flag -" & Full & " needs a value");
+                  end;
+                  exit;
             end;
-            I := I + 1;
+            exit when Ch = ASCII.NUL;
+
+            if Ch = '*' then
+               Apply_Other (GNAT.Command_Line.Full_Switch (Parser));
+            else
+               declare
+                  Full  : constant String :=
+                    GNAT.Command_Line.Full_Switch (Parser);
+                  Value : Unbounded_String;
+               begin
+                  begin
+                     Value := To_Unbounded_String
+                       (GNAT.Command_Line.Parameter (Parser));
+                  exception
+                     when GNAT.Command_Line.Invalid_Parameter =>
+                        Value := Null_Unbounded_String;
+                  end;
+                  Apply_Switch (Full, To_String (Value));
+               end;
+            end if;
+         end loop;
+
+         --  Arguments after "--" are all positional.
+         for T of After loop
+            Sel.Positionals.Append (T);
          end loop;
       end Parse;
 
@@ -552,8 +539,11 @@ package body cmdtree is
       end if;
 
       Reset (Root);
+      Split_At_Dash_Dash;
+      Start_Parser;
       Sel := Select_Command;
       Parse (Sel);
+      GNAT.Command_Line.Free (Parser);
 
       if Parse_Failed then
          Report_Error;
