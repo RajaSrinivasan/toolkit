@@ -1,0 +1,6 @@
+Error: unknown command "frobnicate" for "demo"
+
+Usage:
+  demo [flags]
+  demo [flags] <command> [flags] [ARG...]
+Use "demo --help" for help.

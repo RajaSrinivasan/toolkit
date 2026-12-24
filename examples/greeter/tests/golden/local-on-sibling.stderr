@@ -1,0 +1,5 @@
+Error: unknown flag --times for "greeter hello"
+
+Usage:
+  greeter hello [flags] [NAME...]
+Use "greeter hello --help" for help.

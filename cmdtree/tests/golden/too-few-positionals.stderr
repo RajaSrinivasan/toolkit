@@ -1,0 +1,5 @@
+Error: missing required arguments: expected at least 2, got 1 for "demo count"
+
+Usage:
+  demo count [flags] ARG{2..3}
+Use "demo count --help" for help.

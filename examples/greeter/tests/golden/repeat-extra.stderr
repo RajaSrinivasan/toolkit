@@ -1,0 +1,5 @@
+Error: too many arguments: unexpected "b" for "greeter repeat"
+
+Usage:
+  greeter repeat [flags] TEXT
+Use "greeter repeat --help" for help.

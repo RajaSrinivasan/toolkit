@@ -1,0 +1,5 @@
+Error: unknown command "bogus" for "greeter"
+
+Usage:
+  greeter [flags] <command> [flags] [ARG...]
+Use "greeter --help" for help.

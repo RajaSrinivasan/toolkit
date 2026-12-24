@@ -1,0 +1,5 @@
+Error: too many arguments: unexpected "d" for "demo count"
+
+Usage:
+  demo count [flags] ARG{2..3}
+Use "demo count --help" for help.

@@ -1,0 +1,20 @@
+demo exercises the cmdtree library.
+
+Usage:
+  demo [flags]
+  demo [flags] <command> [flags] [ARG...]
+
+Available Commands:
+  hello     Say hello
+  repeat    Repeat a text
+  count     Count its arguments
+  fail      Report a runtime error
+  group     A command with subcommands and no handler
+
+Flags:
+  -v, --verbose    Verbose output
+      --color      Color output: auto, always, never (default auto)
+  -h, --help       Show help for this command
+
+Use "demo <command> --help" for more information about a command.
+

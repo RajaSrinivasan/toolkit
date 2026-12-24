@@ -1,0 +1,11 @@
+name = "cmdtree"
+description = "Cobra-style command tree library for Ada command-line tools"
+version = "0.1.0-dev"
+
+authors = ["R Srinivasan"]
+maintainers = ["R Srinivasan <rajasrinivasan@hotmail.com>"]
+maintainers-logins = ["rajasrinivasan"]
+
+[build-switches]
+development.style_checks = "No"
+"*".Ada_Version = "Ada2022"

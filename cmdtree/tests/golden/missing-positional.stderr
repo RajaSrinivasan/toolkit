@@ -1,0 +1,5 @@
+Error: missing required argument for "demo repeat"
+
+Usage:
+  demo repeat [flags] TEXT
+Use "demo repeat --help" for help.

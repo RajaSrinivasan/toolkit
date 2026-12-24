@@ -54,3 +54,61 @@ jobs:
             utilities/codemd/tests/out/
           if-no-files-found: warn
           retention-days: 30
+
+  cmdtree:
+    runs-on: ubuntu-latest
+
+    container:
+      image: ghcr.io/rajasrinivasan/devops:main
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build cmdtree
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd cmdtree && alr --non-interactive build) 2>&1 | tee ci-logs/cmdtree-build.log
+
+      - name: Build cmdtree tests
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd cmdtree/tests && alr --non-interactive build) 2>&1 | tee ci-logs/cmdtree-tests-build.log
+
+      - name: Test cmdtree
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          bash cmdtree/tests/run.sh 2>&1 | tee ci-logs/cmdtree-tests.log
+
+      - name: Build greeter example
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd examples/greeter && alr --non-interactive build) 2>&1 | tee ci-logs/greeter-build.log
+
+      - name: Test greeter example
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          bash examples/greeter/tests/run.sh 2>&1 | tee ci-logs/greeter-tests.log
+
+      - name: Upload cmdtree logs and test outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolkit-cmdtree
+          path: |
+            ci-logs/
+            cmdtree/lib/
+            cmdtree/tests/bin/
+            cmdtree/tests/out/
+            examples/bin/greeter
+            examples/greeter/tests/out/
+          if-no-files-found: warn
+          retention-days: 30
