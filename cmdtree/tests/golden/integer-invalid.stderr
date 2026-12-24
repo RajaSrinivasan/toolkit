@@ -1,0 +1,5 @@
+Error: invalid integer value "x" for --times
+
+Usage:
+  demo repeat [flags] TEXT
+Use "demo repeat --help" for help.

@@ -1,0 +1,11 @@
+A subcommand of group
+
+Usage:
+  demo group leaf [flags] [ARG...]
+
+Flags:
+  -h, --help    Show help for this command
+
+Global Flags:
+  -v, --verbose    Verbose output
+

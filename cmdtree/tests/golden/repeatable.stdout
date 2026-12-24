@@ -1,0 +1,8 @@
+repeat
+verbose=FALSE
+times= 3
+times_changed=TRUE
+macros= 2
+macro=a=1
+macro=b=2
+arg 1=x

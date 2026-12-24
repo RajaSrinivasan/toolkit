@@ -1,0 +1,19 @@
+with "config/greeter_config.gpr";
+project Greeter is
+
+   for Source_Dirs use ("src/", "config/");
+   for Object_Dir use "obj/" & Greeter_Config.Build_Profile;
+   for Create_Missing_Dirs use "True";
+   for Exec_Dir use "../bin";
+   for Main use ("greeter.adb");
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        Greeter_Config.Ada_Compiler_Switches & ("-gnat2022");
+   end Compiler;
+
+   package Binder is
+      for Switches ("Ada") use ("-Es"); --  Symbolic traceback
+   end Binder;
+
+end Greeter;

@@ -1,0 +1,16 @@
+A command with subcommands and no handler
+
+Usage:
+  demo group [flags] <command> [flags] [ARG...]
+
+Available Commands:
+  leaf    A subcommand of group
+
+Flags:
+  -h, --help    Show help for this command
+
+Global Flags:
+  -v, --verbose    Verbose output
+
+Use "demo group <command> --help" for more information about a command.
+

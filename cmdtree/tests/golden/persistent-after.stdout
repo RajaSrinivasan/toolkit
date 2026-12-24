@@ -1,0 +1,5 @@
+hello
+verbose=TRUE
+shout=FALSE
+greeting=Hello
+arg 1=Ada

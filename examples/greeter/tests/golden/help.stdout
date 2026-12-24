@@ -1,0 +1,16 @@
+greeter is a small example of the cmdtree command tree library.
+
+Usage:
+  greeter [flags] <command> [flags] [ARG...]
+
+Available Commands:
+  hello     Say hello to each NAME
+  repeat    Print TEXT several times
+
+Flags:
+  -v, --verbose    Print a note about what the command does
+  -h, --help       Show help for this command
+      --version    Show the version
+
+Use "greeter <command> --help" for more information about a command.
+

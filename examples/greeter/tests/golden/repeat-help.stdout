@@ -1,0 +1,13 @@
+Print TEXT several times
+
+Usage:
+  greeter repeat [flags] TEXT
+
+Flags:
+  -n, --times     How many times to print TEXT (default 1)
+      --number    Number the lines
+  -h, --help      Show help for this command
+
+Global Flags:
+  -v, --verbose    Print a note about what the command does
+

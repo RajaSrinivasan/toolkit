@@ -1,0 +1,5 @@
+Error: unknown flag --unknown for "demo hello"
+
+Usage:
+  demo hello [flags] [NAME]
+Use "demo hello --help" for help.

@@ -1,0 +1,13 @@
+Say hello
+
+Usage:
+  demo hello [flags] [NAME]
+
+Flags:
+  -s, --shout       Print in capitals
+  -g, --greeting    Greeting to use (default Hello)
+  -h, --help        Show help for this command
+
+Global Flags:
+  -v, --verbose    Verbose output
+

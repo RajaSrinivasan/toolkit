@@ -1,0 +1,19 @@
+name = "cmdtree_tests"
+description = "Tests for the cmdtree command tree library"
+version = "0.1.0-dev"
+
+authors = ["R Srinivasan"]
+maintainers = ["R Srinivasan <rajasrinivasan@hotmail.com>"]
+maintainers-logins = ["rajasrinivasan"]
+
+executables = ["cmdtree_tests"]
+
+[[depends-on]]
+cmdtree = "*"
+
+[build-switches]
+development.style_checks = "No"
+"*".Ada_Version = "Ada2022"
+
+[[pins]]
+cmdtree = { path='..' }

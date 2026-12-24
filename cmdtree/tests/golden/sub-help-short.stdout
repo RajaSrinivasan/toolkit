@@ -1,0 +1,13 @@
+Repeat a text
+
+Usage:
+  demo repeat [flags] TEXT
+
+Flags:
+  -n, --times    How many times (default 1)
+  -m, --macro    Define a macro
+  -h, --help     Show help for this command
+
+Global Flags:
+  -v, --verbose    Verbose output
+

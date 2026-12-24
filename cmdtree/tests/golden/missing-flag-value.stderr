@@ -1,0 +1,6 @@
+Error: flag --color needs a value
+
+Usage:
+  demo [flags]
+  demo [flags] <command> [flags] [ARG...]
+Use "demo --help" for help.
