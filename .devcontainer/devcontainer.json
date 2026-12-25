@@ -1,0 +1,27 @@
+// Default dev container for Ada work: the same devops image that CI uses
+// (.github/workflows/devops.yaml). See .devcontainer/README.md.
+{
+  "name": "toolkit (devops)",
+  "image": "ghcr.io/rajasrinivasan/devops:main",
+  // The image's CMD is sshd; let the dev container start its own shell instead.
+  "overrideCommand": true,
+  "remoteUser": "root",
+  "workspaceFolder": "/workspaces/toolkit",
+  // Alire 2.1 keeps its crate cache ("alr cache") in /root/.local/share/alire,
+  // next to the preinstalled toolchains in /root/.local/share/alire/toolchains.
+  // Only the crate subdirectories are persisted, so the toolchains stay visible.
+  // A new named volume starts with the image's content of that directory.
+  "mounts": [
+    "source=toolkit-alire-releases,target=/root/.local/share/alire/releases,type=volume",
+    "source=toolkit-alire-builds,target=/root/.local/share/alire/builds,type=volume"
+  ],
+  // The image's default toolchain is gnat_arm_elf; toolkit crates are native.
+  // alr build of adalib also writes adalib/config/adalib_config.gpr, which the
+  // examples import, so it must run before building examples.
+  "postCreateCommand": "alr toolchain --select gnat_native gprbuild && (cd adalib && alr --non-interactive build)",
+  "customizations": {
+    "vscode": {
+      "extensions": ["AdaCore.ada"]
+    }
+  }
+}

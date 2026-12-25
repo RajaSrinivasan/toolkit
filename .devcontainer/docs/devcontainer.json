@@ -1,0 +1,17 @@
+// Optional dev container for Quarto/docs work, built on the docops image.
+// To use it, run "Dev Containers: Reopen in Container" and pick
+// "toolkit (docops)" when asked which configuration to use.
+// See ../README.md.
+{
+  "name": "toolkit (docops)",
+  "image": "ghcr.io/rajasrinivasan/docops:latest",
+  // The image's CMD is sshd.
+  "overrideCommand": true,
+  "remoteUser": "root",
+  "workspaceFolder": "/workspaces/toolkit",
+  "customizations": {
+    "vscode": {
+      "extensions": ["quarto.quarto"]
+    }
+  }
+}
