@@ -1,4 +1,4 @@
-# Plan: `books` example, search and download books (revision 1)
+# Plan: `books` example, search and download books (revision 2)
 
 Status: design only. Nothing is implemented.
 
@@ -9,6 +9,8 @@ Raja asked on Dec 26, 2026:
 - Leverage GNAT libraries and Alire crates as much as possible.
 
 Raja added on Dec 26, 2026: "do not repeat the search if possible." So `download` does not run the search again. It reads the results that `search` saved. See section 4.
+
+Raja reviewed revision 1 on Dec 26, 2026: "Keep original response to avoid additional complexity. Sourcing - idea is great. How is the default name used?" He then agreed to have those two decisions recorded here. So the sources in section 3 and the raw Open Library response in section 4.1 are decided. The default saved-search name `books-search.json` is still not confirmed.
 
 Items marked **Proposal** are suggestions that Raja has not confirmed.
 
@@ -38,7 +40,7 @@ examples/books/
 
 ## 3. Sources
 
-**Proposal.**
+Decided by Raja on Dec 26, 2026 ("Sourcing - idea is great."): Open Library for search and covers, with Project Gutenberg and then Internet Archive for text.
 
 - **Search** uses the Open Library Search API, which returns JSON and accepts `author` and `title` parameters. Example: `https://openlibrary.org/search.json?author=austen&title=pride+and+prejudice`. The request asks for `fields` that include `id_project_gutenberg`, because that field is left out unless it is requested. For Pride and Prejudice the response listed Gutenberg ids 1342, 42671, and 45186. The same `fields` list asks for `cover_i`, `ia`, and `has_fulltext`, which the download step needs.
 - **Covers** come from the Open Library Covers API: `https://covers.openlibrary.org/b/id/{cover_i}-L.jpg`.
@@ -62,7 +64,7 @@ books download [--pick N] [--from FILE] [--cover] [--text] [--out DIR] [--force]
 - At least one of `--author` or `--title` is required.
 - Prints a numbered list of matches: title, authors, first publish year, Open Library key, and whether a cover and a text are available.
 - Always saves its results as JSON, so that `download` can use them later. `--save-json FILE` chooses the file name. Without it, the results go to a default file, `books-search.json` in the current directory (**Proposal** for the default name).
-- **Proposal.** The saved file keeps the raw Open Library response, so the JSON itself can be inspected, plus a small header recording the query and the limit. The numbering in the saved file is the numbering printed on screen.
+- Decided by Raja on Dec 26, 2026 ("Keep original response to avoid additional complexity."): the saved file keeps the raw Open Library response, so the JSON itself can be inspected, plus a small header recording the query and the limit. The numbering in the saved file is the numbering printed on screen.
 
 ### 4.2 `download` and the saved search
 
@@ -123,6 +125,9 @@ A GUI, bulk download, Standard Ebooks, Google Books, and searching inside book t
 
 ## 9. Open questions
 
-1. Is Open Library for search and covers, with Gutenberg and then Internet Archive for text, the right set of sources?
-2. Is `books-search.json` in the current directory a good default name for the saved search?
-3. Should the saved search keep the raw Open Library response, or a smaller JSON written by `books`?
+1. Is `books-search.json` in the current directory a good default name for the saved search?
+
+Decided on Dec 26, 2026:
+
+- Sources: Open Library for search and covers, with Project Gutenberg and then Internet Archive for text (section 3).
+- The saved search keeps the raw Open Library response, to avoid additional complexity (section 4.1).
