@@ -1,0 +1,12 @@
+Search Open Library and save the results
+
+Usage:
+  books search [flags]
+
+Flags:
+      --author       Author name
+      --title        Book title
+      --limit        Maximum number of results (default 10)
+      --save-json    Saved search file (default books-search.json)
+  -h, --help         Show help for this command
+

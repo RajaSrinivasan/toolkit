@@ -1,0 +1,25 @@
+name = "books"
+description = "Search and download books by author and title, using web APIs and JSON"
+version = "0.1.0-dev"
+
+authors = ["R Srinivasan"]
+maintainers = ["R Srinivasan <rajasrinivasan@hotmail.com>"]
+maintainers-logins = ["rajasrinivasan"]
+
+executables = ["books"]
+
+[[depends-on]]
+cmdtree = "*"
+
+[[depends-on]]
+gnatcoll = "^25.0.0"
+
+[[depends-on]]
+utilada_curl = "^2.8.0"
+
+[[pins]]
+cmdtree = { path = '../../cmdtree' }
+
+[build-switches]
+"*".style_checks = "No"
+"*".Ada_Version = "Ada2022"

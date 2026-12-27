@@ -1,0 +1,5 @@
+Error: unknown flag --author for "books download"
+
+Usage:
+  books download [flags]
+Use "books download --help" for help.

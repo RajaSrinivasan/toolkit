@@ -1,0 +1,19 @@
+1. Pride and Prejudice
+   authors: Jane Austen
+   first published: 1813
+   key: /works/OL1W
+   cover: yes
+   text: yes (Gutenberg 1342)
+2. Pride & Prejudice: an IA-only scan
+   authors: Jane Austen, Someone Else
+   first published: 1894
+   key: /works/OL2W
+   cover: yes
+   text: yes (Internet Archive pride_ia_2)
+3. A Book With No Free Copy
+   authors: Anon
+   first published: (unknown)
+   key: /works/OL3W
+   cover: no
+   text: no
+Saved 3 result(s) to austen.json
