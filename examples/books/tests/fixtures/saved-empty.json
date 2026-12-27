@@ -1,0 +1,6 @@
+{
+  "books_saved_search": 1,
+  "query": {"author": "nobody", "title": "", "limit": 10},
+  "response": 
+{"numFound":0,"docs":[]}
+}

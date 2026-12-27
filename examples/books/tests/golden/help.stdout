@@ -1,0 +1,15 @@
+books searches Open Library by author and title and saves the results. books download reads that saved search, so it does not search again.
+
+Usage:
+  books [flags] <command> [flags] [ARG...]
+
+Available Commands:
+  search      Search Open Library and save the results
+  download    Download a cover and text from a saved search
+
+Flags:
+  -h, --help       Show help for this command
+      --version    Show the version
+
+Use "books <command> --help" for more information about a command.
+

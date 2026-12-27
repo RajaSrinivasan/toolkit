@@ -1,0 +1,14 @@
+Download a cover and text from a saved search
+
+Usage:
+  books download [flags]
+
+Flags:
+      --pick     Result number from the saved search (default 1)
+      --from     Saved search file (default books-search.json)
+      --cover    Download the cover
+      --text     Download the text
+      --out      Output directory (default ./downloads)
+      --force    Overwrite existing files
+  -h, --help     Show help for this command
+

@@ -30,3 +30,19 @@ pushd splitter; alr build; popd
 pushd stats; alr build; popd
 pushd varname; alr build; popd
 pushd vrex; alr build; popd
+
+# books: build, then run its offline tests (a local server stands in for the
+# web sites). Test output is copied to ci-logs/books-tests when CI has
+# created ci-logs, so the workflow uploads it as an artifact.
+books_status=0
+pushd books
+alr build || books_status=$?
+if [[ $books_status -eq 0 ]]; then
+  bash tests/run.sh || books_status=$?
+fi
+if [[ -d ../../ci-logs && -d tests/out ]]; then
+  rm -rf ../../ci-logs/books-tests
+  cp -a tests/out ../../ci-logs/books-tests
+fi
+popd
+[[ $books_status -eq 0 ]] || exit $books_status

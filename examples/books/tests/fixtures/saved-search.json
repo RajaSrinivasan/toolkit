@@ -1,0 +1,10 @@
+{
+  "books_saved_search": 1,
+  "query": {
+    "author": "austen",
+    "title": "pride and prejudice",
+    "limit": 3
+  },
+  "response": 
+{"numFound":3,"start":0,"docs":[{"key":"/works/OL1W","title":"Pride and Prejudice","author_name":["Jane Austen"],"first_publish_year":1813,"cover_i":101,"has_fulltext":true,"ia":["pride_ia_1"],"id_project_gutenberg":["1342","42671"]},{"key":"/works/OL2W","title":"Pride & Prejudice: an IA-only scan","author_name":["Jane Austen","Someone Else"],"first_publish_year":1894,"cover_i":202,"has_fulltext":true,"ia":["pride_ia_2"]},{"key":"/works/OL3W","title":"A Book With No Free Copy","author_name":["Anon"],"has_fulltext":false}]}
+}
