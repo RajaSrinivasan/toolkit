@@ -1,0 +1,13 @@
+# Template catalog for cloner. Keep this file in the same directory as the
+# cloner binary.
+
+[[templates]]
+name = "cloner"
+default = true
+repo = "https://github.com/RajaSrinivasan/toolkit"
+path = "templates/cloner"
+
+[[templates]]
+name = "clitool"
+repo = "https://github.com/RajaSrinivasan/toolkit"
+path = "templates/clitool"

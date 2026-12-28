@@ -1,0 +1,28 @@
+name = "cloner"
+description = "Create a new Ada project from a buildable template"
+version = "0.1.0-dev"
+
+authors = ["R Srinivasan"]
+maintainers = ["R Srinivasan <rajasrinivasan@hotmail.com>"]
+maintainers-logins = ["rajasrinivasan"]
+
+executables = ["cloner"]
+
+[[depends-on]]
+cmdtree = "*"
+
+[[depends-on]]
+adalib = "*"
+
+[[depends-on]]
+ada_toml = "*"
+
+[[pins]]
+cmdtree = { path = '../../cmdtree' }
+
+[[pins]]
+adalib = { path = '../../adalib' }
+
+[build-switches]
+"*".style_checks = "No"
+"*".Ada_Version = "Ada2022"
